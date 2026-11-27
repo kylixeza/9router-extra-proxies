@@ -321,6 +321,7 @@ async function getUsageAnalytics(opts) {
       `, params);
 
       // Model breakdown
+      const mWhere = where ? `${where} AND model IS NOT NULL` : 'WHERE model IS NOT NULL';
       const mRes = await storage.query(`
         SELECT model,
                COALESCE(provider, split_part(model, '/', 1), 'direct') AS provider,
@@ -329,8 +330,7 @@ async function getUsageAnalytics(opts) {
                COALESCE(SUM(completion_tokens), 0)::bigint AS completion_tokens,
                COALESCE(SUM(COALESCE(prompt_tokens, est_prompt_tokens, 0) + COALESCE(completion_tokens, est_completion_tokens, 0)), 0)::bigint AS est_total_tokens,
                COALESCE(AVG(ms), 0)::int AS avg_ms
-        FROM proxy_logs ${where}
-        WHERE model IS NOT NULL
+        FROM proxy_logs ${mWhere}
         GROUP BY 1, 2 ORDER BY est_total_tokens DESC LIMIT 15
       `, params);
 
