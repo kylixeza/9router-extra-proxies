@@ -146,6 +146,13 @@ schtasks /Delete /TN "9router-proxy" /F
 
 ## Environment Variables
 
+### Context Layer (`:20130`)
+- `PROMPT_CACHE_STABILIZE` (`true`)
+- `PROMPT_CACHE_BREAKPOINTS` (`true`)
+- `PROMPT_CACHE_CLAUDE_RESPONSES` (`false`)
+- `PROMPT_CACHE_MIN_TOKENS` (`2048`)
+- `PROMPT_CACHE_MIN_TURNS` (`2`)
+
 ### Connection Layer (`:20129`)
 - `PORT` (`20129`)
 - `TARGET_URL` (`http://127.0.0.1:20128`)
@@ -153,6 +160,7 @@ schtasks /Delete /TN "9router-proxy" /F
 - `DEDUP_TTL_MS` (`8000`), `DEDUP_MAX_ENTRIES` (`20`), `DEDUP_DETERMINISTIC_ONLY` (`false`)
 - `MODEL_ALIASES`, `MODEL_FALLBACKS`, `REQUEST_DEFAULTS`, `DROP_PARAMS` (JSON strings)
 - `LOG_DIR` (`./logs`), `LOG_KEEP` (`50`), `LOG_BODIES` (`true`)
+- `PROMPT_CACHE_KEY_ENABLED` (`true`), `CACHE_ALERT_MIN_RATE` (`0.3`), `CACHE_ALERT_MIN_TOKENS` (`2048`)
 
 ### Orchestration Layer (`:20131`)
 - `ORCH_PORT` (`20131`)
@@ -172,4 +180,4 @@ schtasks /Delete /TN "9router-proxy" /F
 npm test
 ```
 
-Runs `db-sync.test.js`, `admin-api.test.js`, and `pipeline.test.js` against ephemeral mock servers (`pipeline.test.js` runs hermetically with `LOG_TO_PG=false`; `db-sync.test.js` also verifies PostgreSQL table migration if `LOG_TO_PG` is enabled).
+Runs `conversation.test.js`, `prompt-cache.test.js`, `db-sync.test.js`, `admin-api.test.js`, and `pipeline.test.js` against ephemeral mock servers (`pipeline.test.js` runs hermetically with `LOG_TO_PG=false`; `db-sync.test.js` also verifies PostgreSQL table migration if `LOG_TO_PG` is enabled).
