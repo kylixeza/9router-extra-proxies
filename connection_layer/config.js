@@ -5,6 +5,7 @@ const pathMod = require('path');
 
 const env = (k, d) => process.env[k] ?? d;
 const num = (k, d) => { const v = parseInt(process.env[k] ?? '', 10); return Number.isFinite(v) ? v : d; };
+const floatEnv = (k, d) => { const v = parseFloat(process.env[k] ?? ''); return Number.isFinite(v) ? v : d; };
 const flag = (k, d) => { const v = process.env[k]; return v === undefined ? d : /^(1|true|yes|on)$/i.test(v); };
 const jsonEnv = (k, d) => {
   if (!process.env[k]) return d;
@@ -28,6 +29,9 @@ const CFG = {
   logDir: env('LOG_DIR', pathMod.join(__dirname, '..', 'logs')),
   logKeep: num('LOG_KEEP', 50),
   logBodies: flag('LOG_BODIES', true),
+  promptCacheKeyEnabled: flag('PROMPT_CACHE_KEY_ENABLED', true),
+  cacheAlertMinRate: floatEnv('CACHE_ALERT_MIN_RATE', 0.3),
+  cacheAlertMinTokens: num('CACHE_ALERT_MIN_TOKENS', 2048),
 };
 
 const RETRYABLE = new Set([429, 502, 503, 504, 529]);
@@ -36,4 +40,4 @@ const isHttps = targetUrl.protocol === 'https:';
 const transport = isHttps ? https : http;
 const agent = new (isHttps ? https.Agent : http.Agent)({ keepAlive: true, maxSockets: 64 });
 
-module.exports = { env, num, flag, jsonEnv, CFG, RETRYABLE, targetUrl, isHttps, transport, agent };
+module.exports = { env, num, floatEnv, flag, jsonEnv, CFG, RETRYABLE, targetUrl, isHttps, transport, agent };

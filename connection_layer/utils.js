@@ -130,9 +130,16 @@ function estimateRequestTokens(bodyObj, rawModel) {
 
 function usageFromJson(j) {
   if (!j || typeof j !== 'object') return null;
-  const u = j.usage || (j.response && j.response.usage);
+  const u = j.usage || (j.response && j.response.usage) || (j.message && j.message.usage);
   if (!u) return null;
-  return { prompt: u.prompt_tokens ?? u.input_tokens ?? 0, completion: u.completion_tokens ?? u.output_tokens ?? 0 };
+  const prompt = u.prompt_tokens ?? u.input_tokens ?? 0;
+  const completion = u.completion_tokens ?? u.output_tokens ?? 0;
+  const cached = (u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens)
+    ?? (u.input_tokens_details && u.input_tokens_details.cached_tokens)
+    ?? u.cache_read_input_tokens
+    ?? 0;
+  const cacheCreation = u.cache_creation_input_tokens ?? 0;
+  return { prompt, completion, cached, cacheCreation };
 }
 
 function usageFromSseTail(tail) {
@@ -154,9 +161,16 @@ function recordStats(meta, status, ms, usage) {
   state.stats.requests++;
   state.stats.byStatus[status] = (state.stats.byStatus[status] || 0) + 1;
   if (meta.model) {
-    const m = state.stats.models[meta.model] || (state.stats.models[meta.model] = { requests: 0, promptTokens: 0, completionTokens: 0, totalMs: 0 });
+    const m = state.stats.models[meta.model] || (state.stats.models[meta.model] = {
+      requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cacheCreationTokens: 0, totalMs: 0,
+    });
     m.requests++; m.totalMs += ms;
-    if (usage) { m.promptTokens += usage.prompt; m.completionTokens += usage.completion; }
+    if (usage) {
+      m.promptTokens += usage.prompt || 0;
+      m.completionTokens += usage.completion || 0;
+      m.cachedTokens = (m.cachedTokens || 0) + (usage.cached || 0);
+      m.cacheCreationTokens = (m.cacheCreationTokens || 0) + (usage.cacheCreation || 0);
+    }
   }
 }
 
@@ -184,7 +198,7 @@ function writeLog(meta, headers, payload, respText) {
         if (storage.isEnabled()) {
           await storage.logProxyRequest({
             id: String(meta.id),
-            conversationId: storage.extractConversationId(safeHeaders, reqBody),
+            conversationId: meta.conversationId || storage.extractConversationId(safeHeaders, reqBody),
             projectName: storage.extractProjectName(safeHeaders, reqBody),
             method: meta.method,
             path: meta.path,
@@ -196,6 +210,10 @@ function writeLog(meta, headers, payload, respText) {
             fallbackUsed: meta.fallbackUsed || null,
             promptTokens: (meta.usage && meta.usage.prompt) ?? null,
             completionTokens: (meta.usage && meta.usage.completion) ?? null,
+            cachedTokens: (meta.usage && meta.usage.cached) ?? null,
+            cacheCreationTokens: (meta.usage && meta.usage.cacheCreation) ?? null,
+            prefixHash: meta.prefixHash || null,
+            cacheAlert: meta.cacheAlert || null,
             bytes: meta.bytes ?? null,
             requestHeaders: safeHeaders,
             request: reqBody,
@@ -231,8 +249,15 @@ function summaryLine(meta, status, ms, usage) {
   } else if (meta.estPromptTokens) {
     u = ` tokens=~${Math.round(meta.estPromptTokens / 1000 * 10) / 10}k (est)`;
   }
+  let cacheInfo = '';
+  if (usage && usage.cached > 0 && usage.prompt > 0) {
+    cacheInfo += ` cache=${Math.round((usage.cached / usage.prompt) * 100)}%`;
+  }
+  if (meta.cacheAlert) {
+    cacheInfo += ` alert=${meta.cacheAlert}`;
+  }
   const prov = meta.provider ? ` provider=${meta.provider}` : '';
-  console.log(`[req ${meta.id}] ${meta.method} ${meta.path}${prov} model=${meta.model || '-'} stream=${meta.stream} -> ${status} ${ms}ms attempts=${meta.attempts}${meta.fallbackUsed ? ` fallback=${meta.fallbackUsed}` : ''}${u}`);
+  console.log(`[req ${meta.id}] ${meta.method} ${meta.path}${prov} model=${meta.model || '-'} stream=${meta.stream} -> ${status} ${ms}ms attempts=${meta.attempts}${meta.fallbackUsed ? ` fallback=${meta.fallbackUsed}` : ''}${u}${cacheInfo}`);
 }
 
 module.exports = { sleep, sendJson, sendBuffered, readBody, collect, callUpstream, upstreamHeaders, retryDelay, dedupKey, pruneDedup, prepareModelAndParams, parseProviderModel, estimateRequestTokens, usageFromJson, usageFromSseTail, recordStats, redact, writeLog, summaryLine };

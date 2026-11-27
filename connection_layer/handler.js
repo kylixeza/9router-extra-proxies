@@ -4,6 +4,8 @@ const { CFG, RETRYABLE } = require('./config');
 const state = require('./state');
 const { sleep, sendJson, sendBuffered, readBody, collect, callUpstream, upstreamHeaders, retryDelay, dedupKey, pruneDedup, prepareModelAndParams, parseProviderModel, estimateRequestTokens, usageFromJson, usageFromSseTail, recordStats, writeLog, summaryLine } = require('./utils');
 const { handleModels } = require('./models');
+const { applyPromptCacheKey, stripIncompatibleCacheControl, trackCacheHealth } = require('./prompt_cache');
+const { extractConversationId } = require('../storage_layer/conversation');
 
 async function handle(req, res) {
   const id = crypto.randomBytes(5).toString('hex');
@@ -31,8 +33,28 @@ async function handle(req, res) {
   const forcedOrchModel = typeof req.headers['x-orch-model'] === 'string' ? req.headers['x-orch-model'].trim() : '';
   let appliedOrch = null;
 
-  const meta = { id, method: req.method, path: p, model: null, provider: null, stream: false, attempts: 0, fallbackUsed: null, estPromptTokens: null, estCompletionTokens: null };
-  if (bodyObj && typeof bodyObj === 'object' && !Array.isArray(bodyObj)) {
+  if (!bodyObj || typeof bodyObj !== 'object' || Array.isArray(bodyObj)) {
+    bodyObj = null;
+  }
+
+  const prefixHash = typeof req.headers['x-proxy-prefix-hash'] === 'string'
+    ? req.headers['x-proxy-prefix-hash'].trim() || null
+    : null;
+  const rawConvHeader = req.headers['x-proxy-conversation-id']
+    || req.headers['x-conversation-id']
+    || req.headers['x-session-id'];
+  const convId = (typeof rawConvHeader === 'string' && rawConvHeader.trim())
+    ? rawConvHeader.trim()
+    : (bodyObj ? extractConversationId(req.headers, bodyObj) : null);
+  const clientProvidedCacheKey = Boolean(bodyObj && bodyObj.prompt_cache_key);
+  let proxyInjectedCacheKey = false;
+
+  const meta = {
+    id, method: req.method, path: p, model: null, provider: null, stream: false,
+    attempts: 0, fallbackUsed: null, estPromptTokens: null, estCompletionTokens: null,
+    conversationId: convId, prefixHash, cacheAlert: null,
+  };
+  if (bodyObj) {
     const rawModelBeforePrep = bodyObj.model;
     const info = prepareModelAndParams(bodyObj);
     let finalModel = info.model;
@@ -48,9 +70,13 @@ async function handle(req, res) {
     meta.stream = info.stream;
     const pm = parseProviderModel(finalModel);
     meta.provider = pm.provider;
+    const ck = applyPromptCacheKey(bodyObj, p, convId, meta.model, CFG, {
+      clientProvidedKey: clientProvidedCacheKey,
+      proxyInjectedKey: proxyInjectedCacheKey,
+    });
+    proxyInjectedCacheKey = ck.injected;
+    stripIncompatibleCacheControl(bodyObj, meta.model, p);
     meta.estPromptTokens = estimateRequestTokens(bodyObj, finalModel);
-  } else {
-    bodyObj = null;
   }
   let payload = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : raw;
 
@@ -105,6 +131,12 @@ async function handle(req, res) {
     for (let ci = 0; ci < chain.length; ci++) {
       if (ci > 0) {
         bodyObj.model = chain[ci];
+        const ck = applyPromptCacheKey(bodyObj, p, convId, chain[ci], CFG, {
+          clientProvidedKey: clientProvidedCacheKey,
+          proxyInjectedKey: proxyInjectedCacheKey,
+        });
+        proxyInjectedCacheKey = ck.injected;
+        stripIncompatibleCacheControl(bodyObj, chain[ci], p);
         payload = Buffer.from(JSON.stringify(bodyObj), 'utf8');
         meta.fallbackUsed = chain[ci];
         state.stats.fallbacks++;
@@ -155,6 +187,12 @@ async function handle(req, res) {
       let usage = null;
       try { usage = usageFromJson(JSON.parse(buf.toString('utf8'))); } catch (_) {}
 
+      if (status >= 200 && status < 300) {
+        const activeModel = meta.fallbackUsed || meta.model;
+        const health = trackCacheHealth(convId, activeModel, meta.prefixHash, usage, CFG);
+        meta.cacheAlert = health.alert;
+      }
+
       const out = { ...rh };
       delete out['transfer-encoding']; delete out['content-length']; delete out['connection'];
       out['content-length'] = buf.length;
@@ -189,6 +227,11 @@ async function handle(req, res) {
     upstreamRes.on('end', () => {
       const ms = Date.now() - started;
       const usage = usageFromSseTail(tail);
+      if (status >= 200 && status < 300) {
+        const activeModel = meta.fallbackUsed || meta.model;
+        const health = trackCacheHealth(convId, activeModel, meta.prefixHash, usage, CFG);
+        meta.cacheAlert = health.alert;
+      }
       recordStats(meta, status, ms, usage);
       summaryLine(meta, status, ms, usage);
       const preview = total <= HEAD_CAP + TAIL_CAP ? head + (head.length < total ? tail.slice(-(total - head.length)) : '')
