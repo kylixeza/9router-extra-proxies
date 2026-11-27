@@ -25,12 +25,17 @@ ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS est_completion_tokens INT;
 ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS bookmarked BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS bookmark_note TEXT;
 ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS bookmarked_at TIMESTAMPTZ;
+ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS cached_tokens INT;
+ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS cache_creation_tokens INT;
+ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS prefix_hash TEXT;
+ALTER TABLE proxy_logs ADD COLUMN IF NOT EXISTS cache_alert TEXT;
 CREATE INDEX IF NOT EXISTS idx_proxy_logs_bookmarked ON proxy_logs (bookmarked) WHERE bookmarked;
 CREATE INDEX IF NOT EXISTS idx_proxy_logs_created ON proxy_logs (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_proxy_logs_model ON proxy_logs (model);
 CREATE INDEX IF NOT EXISTS idx_proxy_logs_provider ON proxy_logs (provider);
 CREATE INDEX IF NOT EXISTS idx_proxy_logs_conversation ON proxy_logs (conversation_id);
 CREATE INDEX IF NOT EXISTS idx_proxy_logs_project ON proxy_logs (project_name);
+CREATE INDEX IF NOT EXISTS idx_proxy_logs_conv_created ON proxy_logs (conversation_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS instructions (
   id TEXT PRIMARY KEY,
   content TEXT NOT NULL DEFAULT '',

@@ -44,8 +44,9 @@ function logProxyRequest(r) {
   if (!p) return Promise.resolve(false);
   const q = `INSERT INTO proxy_logs
     (id, conversation_id, project_name, method, path, model, stream, status, ms, attempts, fallback_used,
-     prompt_tokens, completion_tokens, bytes, request_headers, request, response, provider, est_prompt_tokens, est_completion_tokens)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+     prompt_tokens, completion_tokens, bytes, request_headers, request, response, provider, est_prompt_tokens, est_completion_tokens,
+     cached_tokens, cache_creation_tokens, prefix_hash, cache_alert)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
     ON CONFLICT (id) DO NOTHING`;
   const params = [
     r.id, r.conversationId || null, r.projectName || null, r.method, r.path, r.model || null, !!r.stream,
@@ -57,6 +58,10 @@ function logProxyRequest(r) {
     r.provider || null,
     r.estPromptTokens ?? null,
     r.estCompletionTokens ?? null,
+    r.cachedTokens ?? null,
+    r.cacheCreationTokens ?? null,
+    r.prefixHash || null,
+    r.cacheAlert || null,
   ];
   return p.query(q, params).catch(err => {
     console.error('[storage] insert failed:', err.message);
