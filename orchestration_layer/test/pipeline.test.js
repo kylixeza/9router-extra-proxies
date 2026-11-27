@@ -106,7 +106,7 @@ function sendHttpRequest(baseUrl, method, path, rawBody, extraHeaders = {}) {
         object: 'response',
         model: parsed && parsed.model ? parsed.model : 'unknown',
         output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] }],
-        usage: { input_tokens: 111, output_tokens: 22 },
+        usage: r9Mode.usage || { input_tokens: 111, output_tokens: 22 },
       });
       res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(reply) });
       res.end(reply);
@@ -635,16 +635,19 @@ function sendHttpRequest(baseUrl, method, path, rawBody, extraHeaders = {}) {
 
     // =========================================================================
     // Scenario 15: Direct request to connection_layer without `x-orch-model` ->
-    //   body untouched, zero `x-orch-*` headers on response
+    //   body model/input untouched (only optional prompt_cache_key added), zero `x-orch-*` headers
     // =========================================================================
     r9Received.length = 0;
-    const directPayload = Buffer.from(JSON.stringify({
+    const directObj = {
       model: 'direct/test-model',
       input: [{ role: 'user', content: [{ type: 'input_text', text: 'Hello connection layer directly' }] }],
-    }), 'utf8');
+    };
+    const directPayload = Buffer.from(JSON.stringify(directObj), 'utf8');
     const res15 = await sendHttpRequest(conn.url, 'POST', '/v1/responses', directPayload);
     assert.equal(res15.status, 200);
-    assert.equal(Buffer.compare(r9Received[0].raw, directPayload), 0, '15: direct connection_layer request payload untouched');
+    assert.equal(r9Received[0].parsed.model, directObj.model, '15: direct connection_layer model untouched');
+    assert.deepEqual(r9Received[0].parsed.input, directObj.input, '15: direct connection_layer input untouched');
+    assert.match(r9Received[0].parsed.prompt_cache_key || '', /^pck_[0-9a-f]{24}$/, '15: deterministic prompt_cache_key injected');
     const orchHeadersOnRes15 = Object.keys(res15.headers).filter(k => k.toLowerCase().startsWith('x-orch-'));
     assert.deepEqual(orchHeadersOnRes15, [], '15: zero x-orch-* response headers when x-orch-model absent');
 
@@ -728,6 +731,90 @@ function sendHttpRequest(baseUrl, method, path, rawBody, extraHeaders = {}) {
       'empty worker_fallback_chain falls back automatically to active worker pool'
     );
     assert.equal(peerRes.json.fallbackReason, 'unknown_id');
+
+    // =========================================================================
+    // Scenario 17: End-to-end 3-layer prompt caching (prefix hash, cache key, stats)
+    // =========================================================================
+    const cacheConvId = 'conv_e2e_prompt_cache_1';
+    const cacheTools = [
+      {
+        type: 'function',
+        name: 'read_file',
+        parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+      },
+    ];
+    r9Mode = {
+      type: 'json',
+      usage: { input_tokens: 4000, output_tokens: 50, input_tokens_details: { cached_tokens: 3200 } },
+    };
+    try {
+      r9Received.length = 0;
+      const turn1Body = {
+        model: 'oai/gpt-5-fixer',
+        instructions: 'Stable system instructions.\n<!-- request_id: r1 -->',
+        tools: cacheTools,
+        input: [{ role: 'user', content: [{ type: 'input_text', text: 'Turn 1 prompt' }] }],
+      };
+      const turn2Body = {
+        model: 'oai/gpt-5-fixer',
+        instructions: 'Stable system instructions.\r\n<!-- request_id: r2 -->  ',
+        tools: [
+          {
+            parameters: { required: ['path'], properties: { path: { type: 'string' } }, type: 'object' },
+            name: 'read_file',
+            type: 'function',
+          },
+        ],
+        input: [
+          { role: 'user', content: [{ type: 'input_text', text: 'Turn 1 prompt' }] },
+          { role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] },
+          { role: 'user', content: [{ type: 'input_text', text: 'Turn 2 prompt' }] },
+        ],
+      };
+
+      const pcRes1 = await sendHttpRequest(orch.url, 'POST', '/v1/responses', turn1Body, { 'x-conversation-id': cacheConvId });
+      assert.equal(pcRes1.status, 200);
+      assert.match(pcRes1.headers['x-context-prefix-hash'] || '', /^[0-9a-f]{16}$/);
+
+      const pcRes2 = await sendHttpRequest(orch.url, 'POST', '/v1/responses', turn2Body, { 'x-conversation-id': cacheConvId });
+      assert.equal(pcRes2.status, 200);
+      assert.equal(
+        pcRes2.headers['x-context-prefix-hash'],
+        pcRes1.headers['x-context-prefix-hash'],
+        '17: x-context-prefix-hash must stay identical across turns with equivalent prefix'
+      );
+
+      assert.equal(r9Received.length, 2);
+      assert.equal(r9Received[0].headers['x-proxy-prefix-hash'], undefined, '17: x-proxy-prefix-hash stripped before 9router');
+      assert.equal(r9Received[1].headers['x-proxy-prefix-hash'], undefined, '17: x-proxy-prefix-hash stripped before 9router');
+      assert.match(r9Received[0].parsed.prompt_cache_key || '', /^pck_[0-9a-f]{24}$/);
+      assert.equal(
+        r9Received[1].parsed.prompt_cache_key,
+        r9Received[0].parsed.prompt_cache_key,
+        '17: deterministic prompt_cache_key must match across turn 1 and turn 2'
+      );
+
+      // Turn 3 mutates instructions -> prefix hash changes + connection_layer records prefixChanges alert
+      const turn3Body = {
+        ...turn2Body,
+        instructions: 'Mutated system instructions that bust the prompt cache.',
+      };
+      const pcRes3 = await sendHttpRequest(orch.url, 'POST', '/v1/responses', turn3Body, { 'x-conversation-id': cacheConvId });
+      assert.equal(pcRes3.status, 200);
+      assert.match(pcRes3.headers['x-context-prefix-hash'] || '', /^[0-9a-f]{16}$/);
+      assert.notEqual(
+        pcRes3.headers['x-context-prefix-hash'],
+        pcRes1.headers['x-context-prefix-hash'],
+        '17: mutated instructions must change x-context-prefix-hash'
+      );
+
+      const statsRes = await sendHttpRequest(conn.url, 'GET', '/stats', null);
+      assert.equal(statsRes.status, 200);
+      assert.ok(statsRes.json.promptCache.cachedTokens >= 3200, '17: /stats promptCache.cachedTokens >= 3200');
+      assert.ok(statsRes.json.promptCache.prefixChanges >= 1, '17: /stats promptCache.prefixChanges >= 1');
+    } finally {
+      r9Mode = { type: 'json' };
+    }
   } finally {
     await orch.close();
     await hopSpy.close();
@@ -736,5 +823,5 @@ function sendHttpRequest(baseUrl, method, path, rawBody, extraHeaders = {}) {
     await mock9.close();
   }
 
-  console.log('PASS: pipeline.test.js (all 15 scenarios verified)');
+  console.log('PASS: pipeline.test.js (all scenarios verified)');
 })();
