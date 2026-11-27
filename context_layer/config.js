@@ -3,6 +3,9 @@ const http = require('http');
 const https = require('https');
 const pathMod = require('path');
 
+const num = (k, d) => { const v = parseInt(process.env[k] ?? '', 10); return Number.isFinite(v) ? v : d; };
+const flag = (k, d) => { const v = process.env[k]; return v === undefined ? d : /^(1|true|yes|on)$/i.test(v); };
+
 const CFG = {
   target: 'http://127.0.0.1:20129',
   port: 20130,
@@ -81,6 +84,12 @@ const CFG = {
   stripOldReasoning: false,
   injectStreamUsage: false,
   preserveUserMessages: true,
+
+  promptCacheStabilize: flag('PROMPT_CACHE_STABILIZE', true),
+  promptCacheBreakpoints: flag('PROMPT_CACHE_BREAKPOINTS', true),
+  promptCacheClaudeResponses: flag('PROMPT_CACHE_CLAUDE_RESPONSES', false),
+  promptCacheMinTokens: num('PROMPT_CACHE_MIN_TOKENS', 2048),
+  promptCacheMinTurns: num('PROMPT_CACHE_MIN_TURNS', 2),
 };
 
 const PAUSE_MARKER = '[9router-context-paused]';
@@ -110,6 +119,8 @@ const stats = {
   skillsDropped: 0,
   offloadedToolOutputs: 0,
   hugeToolOutputs: 0,
+  prefixStabilized: 0,
+  cacheBreakpointsInjected: 0,
   currentAgentContext: {
     updatedAt: null,
     conversationId: null,
@@ -129,4 +140,4 @@ const stats = {
   calibrationByModel: modelCalibration,
 };
 
-module.exports = { CFG, PAUSE_MARKER, targetUrl, isHttps, transport, agent, modelCalibration, sessionDecisions, pendingDialogs, stats };
+module.exports = { num, flag, CFG, PAUSE_MARKER, targetUrl, isHttps, transport, agent, modelCalibration, sessionDecisions, pendingDialogs, stats };

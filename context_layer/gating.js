@@ -3,6 +3,7 @@ const { CFG, modelCalibration, sessionDecisions, stats } = require('./config');
 const { extractText } = require('./conversation');
 const { getCharsPerToken, estimateStringTokens, estimateToolsTokens } = require('./tokens');
 const { normalizeMessages, compactContextByTokens, stripSchema } = require('./compact');
+const { applyContextPromptCache } = require('./prompt_cache');
 const toolIndex = require('./tool_index');
 
 const STOP_WORDS = new Set(['com', 'org', 'io', 'net', 'mcp', 'server', 'app', 'the']);
@@ -326,6 +327,12 @@ Only use keywords from the lists above. If none match, reply with: KEYWORDS: non
     body.stream_options = { include_usage: true };
   }
 
+  const cacheRes = applyContextPromptCache(body, p, { estTokens: ctxInfo.totalInputTokens, model: body.model || model }, CFG);
+  if (cacheRes.stabilized) stats.prefixStabilized++;
+  if (cacheRes.breakpointsAdded > 0) stats.cacheBreakpointsInjected += cacheRes.breakpointsAdded;
+  ctxInfo.changes.prefixHash = cacheRes.prefixHash;
+  ctxInfo.changes.cacheBreakpoints = cacheRes.breakpointsAdded;
+
   const rawPromptChars = (Array.isArray(body.messages) ? JSON.stringify(body.messages).length : 0)
     + (Array.isArray(body.tools) ? JSON.stringify(body.tools).length : 0)
     + (typeof body.instructions === 'string' ? body.instructions.length : 0)
@@ -366,6 +373,8 @@ Only use keywords from the lists above. If none match, reply with: KEYWORDS: non
     unloaded: gate.unloaded.map(u => `${u.label}(${u.n})`),
     profile: prof.profile,
     indexed,
+    prefixHash: cacheRes.prefixHash,
+    cacheBreakpoints: cacheRes.breakpointsAdded,
   };
 }
 

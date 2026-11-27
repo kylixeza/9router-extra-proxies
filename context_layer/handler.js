@@ -39,7 +39,7 @@ async function handle(req, res) {
   const isJsonPost = req.method === 'POST' && (req.headers['content-type'] || '').includes('application/json');
   let bodyObj = null;
   let convId = null;
-  let reqMeta = { model: null, isStream: false, rawPromptChars: 0, estTokens: 0, effectiveTokens: 0, msgCount: 0, budget: 0, pct: 0 };
+  let reqMeta = { model: null, isStream: false, rawPromptChars: 0, estTokens: 0, effectiveTokens: 0, msgCount: 0, budget: 0, pct: 0, prefixHash: null, cacheBreakpoints: 0 };
 
   const orchBudgetRaw = parseInt(req.headers['x-orch-model-context'] || '', 10);
   const orchOpts = {
@@ -100,6 +100,7 @@ async function handle(req, res) {
   delete headers.host; delete headers.connection; delete headers['keep-alive']; delete headers['transfer-encoding'];
   headers['accept-encoding'] = 'identity';
   if (convId) headers['x-proxy-conversation-id'] = convId;
+  if (reqMeta.prefixHash) headers['x-proxy-prefix-hash'] = reqMeta.prefixHash;
   if (payload && payload.length) headers['content-length'] = payload.length; else delete headers['content-length'];
 
   const upstreamUrl = new URL(req.url, CFG.target);
@@ -109,6 +110,8 @@ async function handle(req, res) {
     'x-context-utilization-pct': String(reqMeta.pct),
   } : {};
   if (convId) contextHeaders['x-conversation-id'] = convId;
+  if (reqMeta.prefixHash) contextHeaders['x-context-prefix-hash'] = reqMeta.prefixHash;
+  if (reqMeta.cacheBreakpoints > 0) contextHeaders['x-context-cache-breakpoints'] = String(reqMeta.cacheBreakpoints);
   if (reqMeta.changes) {
     const c = reqMeta.changes;
     if (reqMeta.unloaded && reqMeta.unloaded.length) contextHeaders['x-context-tools-unloaded'] = reqMeta.unloaded.join(',');
