@@ -39,13 +39,14 @@ async function snapshot() {
   try {
     const storage = require('../storage_layer');
     if (storage.isEnabled()) {
-      const r = await storage.query(`SELECT model, COUNT(*)::int AS requests, COALESCE(SUM(prompt_tokens), 0)::bigint AS prompt_tokens, COALESCE(SUM(completion_tokens), 0)::bigint AS completion_tokens, COALESCE(AVG(ms), 0)::int AS avg_ms FROM proxy_logs WHERE model IS NOT NULL GROUP BY model ORDER BY requests DESC`);
+      const r = await storage.query(`SELECT model, COUNT(*)::int AS requests, COALESCE(SUM(prompt_tokens), 0)::bigint AS prompt_tokens, COALESCE(SUM(completion_tokens), 0)::bigint AS completion_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens, COALESCE(AVG(ms), 0)::int AS avg_ms FROM proxy_logs WHERE model IS NOT NULL GROUP BY model ORDER BY requests DESC`);
       if (r && r.rows) {
         models = r.rows.map(row => ({
           name: row.model,
           requests: Number(row.requests) || 0,
           promptTokens: Number(row.prompt_tokens) || 0,
           completionTokens: Number(row.completion_tokens) || 0,
+          cachedTokens: Number(row.cached_tokens) || 0,
           totalMs: 0,
           avgMs: Number(row.avg_ms) || 0,
         }));
@@ -60,6 +61,7 @@ async function snapshot() {
         requests: m.requests,
         promptTokens: m.promptTokens || 0,
         completionTokens: m.completionTokens || 0,
+        cachedTokens: m.cachedTokens || 0,
         totalMs: m.totalMs || 0,
         avgMs: m.requests ? Math.round((m.totalMs || 0) / m.requests) : 0,
       }))
@@ -75,6 +77,17 @@ async function snapshot() {
       if (Array.isArray(d)) modelCount = d.length;
     } catch (_) {}
   }
+  const pc = state.stats.promptCache || {
+    requestsWithUsage: 0,
+    promptTokens: 0,
+    cachedTokens: 0,
+    cacheCreationTokens: 0,
+    alerts: 0,
+    prefixChanges: 0,
+    modelSwitches: 0,
+    hitRateDrops: 0,
+    recentAlerts: [],
+  };
   return {
     health: { ok: true, uptimeSec: Math.round(process.uptime()) },
     stats: {
@@ -89,6 +102,10 @@ async function snapshot() {
       clientAborts: state.stats.clientAborts,
       dedupEntries: state.dedupCache.size,
       inflight: state.inflight.size,
+      promptCache: {
+        ...pc,
+        hitRatePct: pc.promptTokens > 0 ? Number(((pc.cachedTokens / pc.promptTokens) * 100).toFixed(1)) : null,
+      },
     },
     models,
     modelsSource,
@@ -107,6 +124,9 @@ async function snapshot() {
       dropParams: CFG.dropParams,
       logBodies: CFG.logBodies,
       logKeep: CFG.logKeep,
+      promptCacheKeyEnabled: CFG.promptCacheKeyEnabled,
+      cacheAlertMinRate: CFG.cacheAlertMinRate,
+      cacheAlertMinTokens: CFG.cacheAlertMinTokens,
     },
     modelsCache: { cached: !!mc, ageMs, ttlMs: CFG.modelsTtlMs, refreshing: !!state.modelsRefreshing, modelCount },
   };
@@ -141,7 +161,8 @@ async function listLogs(opts) {
       const total = (cnt && cnt.rows && cnt.rows[0] && cnt.rows[0].total) || 0;
       const r = await storage.query(
         `SELECT id, created_at, conversation_id, project_name, method, path, model, provider, stream,
-                status, ms, attempts, fallback_used, prompt_tokens, completion_tokens, est_prompt_tokens, est_completion_tokens, bytes,
+                status, ms, attempts, fallback_used, prompt_tokens, completion_tokens, cached_tokens, cache_creation_tokens,
+                est_prompt_tokens, est_completion_tokens, prefix_hash, cache_alert, bytes,
                 bookmarked, bookmark_note, bookmarked_at
          FROM proxy_logs ${where} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, pageSize, offset]);
       if (r && r.rows) return { source: 'pg', logs: r.rows, page, pageSize, total };
@@ -179,8 +200,12 @@ async function listLogs(opts) {
           status: m.status, ms: m.ms, attempts: m.attempts, fallback_used: m.fallbackUsed || null,
           prompt_tokens: (m.usage && m.usage.prompt) ?? null,
           completion_tokens: (m.usage && m.usage.completion) ?? null,
+          cached_tokens: (m.usage && m.usage.cached) ?? null,
+          cache_creation_tokens: (m.usage && m.usage.cacheCreation) ?? null,
           est_prompt_tokens: m.estPromptTokens ?? null,
           est_completion_tokens: m.estCompletionTokens ?? null,
+          prefix_hash: m.prefixHash || null,
+          cache_alert: m.cacheAlert || null,
           bytes: m.bytes ?? null,
           bookmarked: !!b, bookmark_note: (b && b.note) || null, bookmarked_at: (b && b.created_at) || null,
         });
@@ -308,6 +333,8 @@ async function getUsageAnalytics(opts) {
                COUNT(*)::int AS requests,
                COALESCE(SUM(prompt_tokens), 0)::bigint AS prompt_tokens,
                COALESCE(SUM(completion_tokens), 0)::bigint AS completion_tokens,
+               COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens,
+               COUNT(*) FILTER (WHERE cache_alert IS NOT NULL)::int AS cache_alerts,
                COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0)::bigint AS total_tokens,
                COALESCE(SUM(COALESCE(prompt_tokens, est_prompt_tokens, 0) + COALESCE(completion_tokens, est_completion_tokens, 0)), 0)::bigint AS est_total_tokens,
                COALESCE(AVG(ms), 0)::int AS avg_ms,
@@ -328,6 +355,7 @@ async function getUsageAnalytics(opts) {
                COUNT(*)::int AS requests,
                COALESCE(SUM(prompt_tokens), 0)::bigint AS prompt_tokens,
                COALESCE(SUM(completion_tokens), 0)::bigint AS completion_tokens,
+               COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens,
                COALESCE(SUM(COALESCE(prompt_tokens, est_prompt_tokens, 0) + COALESCE(completion_tokens, est_completion_tokens, 0)), 0)::bigint AS est_total_tokens,
                COALESCE(AVG(ms), 0)::int AS avg_ms
         FROM proxy_logs ${mWhere}

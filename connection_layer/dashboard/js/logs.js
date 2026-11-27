@@ -44,13 +44,22 @@ async function reloadLogs() {
 }
 
 function fmtTokCell(l) {
+  let out = '';
   if (l.prompt_tokens || l.completion_tokens) {
-    return `<span style="font-weight:500" class="num">${fmtTok(l.prompt_tokens)}</span><span style="color:var(--muted)">/${fmtTok(l.completion_tokens)}</span>`;
+    out = `<span style="font-weight:500" class="num">${fmtTok(l.prompt_tokens)}</span><span style="color:var(--muted)">/${fmtTok(l.completion_tokens)}</span>`;
+    if (l.prompt_tokens > 0 && l.cached_tokens > 0) {
+      const pct = Math.round((l.cached_tokens / l.prompt_tokens) * 100);
+      out += ` <span class="cell-muted" title="Cached: ${fmtTok(l.cached_tokens)}${l.cache_creation_tokens ? ' · Created: ' + fmtTok(l.cache_creation_tokens) : ''}">(${pct}%c)</span>`;
+    }
+  } else if (l.est_prompt_tokens) {
+    out = `<span class="cell-muted num" title="Estimated">~${fmtTok(l.est_prompt_tokens)}</span>`;
+  } else {
+    out = '<span style="color:var(--muted)">-</span>';
   }
-  if (l.est_prompt_tokens) {
-    return `<span class="cell-muted num" title="Estimated">~${fmtTok(l.est_prompt_tokens)}</span>`;
+  if (l.cache_alert) {
+    out += ` <span style="color:var(--negative);font-size:11px" title="Cache alert: ${esc(l.cache_alert)}">[!${esc(l.cache_alert)}]</span>`;
   }
-  return '<span style="color:var(--muted)">-</span>';
+  return out;
 }
 
 function renderRecentLogs() {

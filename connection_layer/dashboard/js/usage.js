@@ -135,12 +135,18 @@ function renderUsage() {
     provList.innerHTML = provs.length ? `<div class="kv-list" style="border-top:0">${provs.slice(0, 5).map((p, idx) => {
       const pct = totalTok ? ((Number(p.est_total_tokens || 0) / totalTok) * 100).toFixed(1) : '0.0';
       const speed = p.tokens_per_sec > 0 ? ` · ${p.tokens_per_sec} tok/s` : '';
+      const cacheBadge = (Number(p.prompt_tokens || 0) > 0 && Number(p.cached_tokens || 0) > 0)
+        ? ` · ${Math.round((Number(p.cached_tokens) / Number(p.prompt_tokens)) * 100)}% cached`
+        : '';
+      const alertBadge = Number(p.cache_alerts || 0) > 0
+        ? ` · <span style="color:var(--negative)">${num(p.cache_alerts)} alert</span>`
+        : '';
       const dot = idx === 0 ? 'var(--accent)' : idx === 1 ? 'var(--chart-3)' : 'var(--control)';
       return `<div class="kv-row">
         <span style="display:flex;align-items:center;gap:8px;min-width:0">
           <span style="width:7px;height:7px;border-radius:50%;background:${dot};flex:none"></span>
           <span style="font-weight:500;color:var(--text)">${esc(p.provider)}</span>
-          <span class="cell-muted num">${num(p.requests)} req${speed}</span>
+          <span class="cell-muted num">${num(p.requests)} req${speed}${cacheBadge}${alertBadge}</span>
         </span>
         <span class="num" style="white-space:nowrap"><strong>${fmtTok(p.est_total_tokens)}</strong> <span class="cell-muted">${pct}%</span></span>
       </div>`;

@@ -55,6 +55,15 @@ function renderOverview() {
   const ok = (by['200'] || 0);
   const errColor = overBudget ? 'var(--negative)' : 'var(--text)';
   const totalTokAllTime = (S.models || []).reduce((acc, m) => acc + (Number(m.promptTokens) || 0) + (Number(m.completionTokens) || 0), 0);
+  const pc = s.promptCache || {};
+  const pcHasPrompt = (pc.promptTokens || 0) > 0;
+  const pcHitPct = pcHasPrompt ? (pc.hitRatePct ?? Number((((pc.cachedTokens || 0) / pc.promptTokens) * 100).toFixed(1))) : null;
+  const pcLow = pcHasPrompt && (pc.alerts || 0) > 0 && pcHitPct < 30;
+  const pcVal = pcHasPrompt
+    ? (pcLow ? `<span style="color:var(--negative)">${esc(pcHitPct)}%</span>` : `${esc(pcHitPct)}%`)
+    : '-';
+  const pcAlerts = pc.alerts || 0;
+  const pcSub = `${fmtTok(pc.cachedTokens || 0)} cached · ${num(pcAlerts)} alert${pcAlerts === 1 ? '' : 's'}`;
 
   const cardsEl = document.getElementById('cards');
   if (cardsEl) {
@@ -63,7 +72,8 @@ function renderOverview() {
       card('Error rate', `<span style="color:${errColor}">${rate.toFixed(1)}%</span>`, 'vs 5.0% SLO budget') +
       card('200 OK', esc(num(ok)), `${tot ? Math.round(ok / tot * 100) : 0}% of session`) +
       card('Retries / fallbacks', esc(num((s.retries || 0) + (s.fallbacks || 0))), `${num(s.retries)} retries · ${num(s.fallbacks)} fallbacks`) +
-      card('Dedup / inflight', esc(num(s.dedupHits)), `${num(s.coalesced)} coalesced · ${num(s.inflight)} inflight`);
+      card('Dedup / inflight', esc(num(s.dedupHits)), `${num(s.coalesced)} coalesced · ${num(s.inflight)} inflight`) +
+      card('Prompt cache', pcVal, pcSub);
   }
 
   const trafficEl = document.getElementById('traffic');
@@ -75,10 +85,12 @@ function renderOverview() {
   const resilEl = document.getElementById('resil');
   if (resilEl) {
     const mc = S.modelsCache || {};
+    const pcAlertText = `${esc(num(pcAlerts))} (${esc(num(pc.prefixChanges || 0))} prefix · ${esc(num(pc.hitRateDrops || 0))} drop)`;
     resilEl.innerHTML =
       kvRow('Inflight requests', esc(num(s.inflight))) +
       kvRow('Upstream errors', `<span style="color:${(s.upstreamErrors || 0) > 0 ? 'var(--negative)' : 'var(--text)'}">${esc(num(s.upstreamErrors))}</span>`) +
       kvRow('Client aborts', esc(num(s.clientAborts))) +
+      kvRow('Prompt cache alerts', pcAlerts > 0 ? `<span style="color:var(--negative)">${pcAlertText}</span>` : pcAlertText) +
       kvRow('Dedup cache', `${esc(num(s.dedupEntries))} / ${esc(num(S.config?.dedupMax || 0))} (${esc(num(S.config?.dedupTtlMs || 0))} ms)`) +
       kvRow('Upstream TTFB timeout', `${esc(num(S.config?.ttfbMs || 0))} ms`) +
       kvRow('Max retry attempts', esc(num(S.config?.retries || 0))) +
@@ -91,7 +103,7 @@ function renderOverview() {
     const c = S.config;
     const portLab = document.getElementById('cfgPortLabel');
     if (portLab) portLab.textContent = String(c.port || 20129);
-    cfgEl.textContent = `target          ${c.target}\nport            ${c.port}\nretries         ${c.retries}\nttfbMs          ${c.ttfbMs} ms\nmodelsTtlMs     ${c.modelsTtlMs} ms\ndedupTtlMs      ${c.dedupTtlMs} ms\ndedupMax        ${c.dedupMax}\nlogBodies       ${c.logBodies}\nlogKeep         ${c.logKeep}\naliases         ${JSON.stringify(c.aliases || {}, null, 2)}\nfallbacks       ${JSON.stringify(c.fallbacks || {}, null, 2)}\ndefaults        ${JSON.stringify(c.defaults || {}, null, 2)}\ndropParams      ${JSON.stringify(c.dropParams || [])}`;
+    cfgEl.textContent = `target          ${c.target}\nport            ${c.port}\nretries         ${c.retries}\nttfbMs          ${c.ttfbMs} ms\nmodelsTtlMs     ${c.modelsTtlMs} ms\ndedupTtlMs      ${c.dedupTtlMs} ms\ndedupMax        ${c.dedupMax}\nlogBodies       ${c.logBodies}\nlogKeep         ${c.logKeep}\npromptCacheKey  ${c.promptCacheKeyEnabled}\ncacheAlertMin   ${Math.round((c.cacheAlertMinRate ?? 0.3) * 100)}% (>=${c.cacheAlertMinTokens ?? 2048} tok)\naliases         ${JSON.stringify(c.aliases || {}, null, 2)}\nfallbacks       ${JSON.stringify(c.fallbacks || {}, null, 2)}\ndefaults        ${JSON.stringify(c.defaults || {}, null, 2)}\ndropParams      ${JSON.stringify(c.dropParams || [])}`;
   }
 
   const mcEl = document.getElementById('mc');
