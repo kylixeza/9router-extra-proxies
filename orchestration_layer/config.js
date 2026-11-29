@@ -14,6 +14,7 @@ const VALID_REWRITE_MODES = ['body', 'header'];
 const DEFAULT_SETTINGS = {
   enabled: true,
   trigger_command: '/orch-plan',
+  spec_orch_command: '/spec-orch',
   off_command: '/orch-off',
   orchestrator_model: '',
   orchestrator_chain: [],

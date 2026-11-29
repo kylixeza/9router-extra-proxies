@@ -409,6 +409,11 @@ function createStore(opts = {}) {
       if (!s) throw Object.assign(new Error('trigger_command cannot be empty'), { status: 400 });
       next.trigger_command = s;
     }
+    if (partial.spec_orch_command !== undefined) {
+      const s = String(partial.spec_orch_command).trim();
+      if (!s) throw Object.assign(new Error('spec_orch_command cannot be empty'), { status: 400 });
+      next.spec_orch_command = s;
+    }
     if (partial.off_command !== undefined) {
       const s = String(partial.off_command).trim();
       if (!s) throw Object.assign(new Error('off_command cannot be empty'), { status: 400 });

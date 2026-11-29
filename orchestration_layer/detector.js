@@ -39,6 +39,7 @@ function startsWithCommand(cleanedText, cmd) {
 
 // Parse optional inline model selector right after trigger command:
 //   `/orch-plan @ag/claude-sonnet-5-5-high build feature`
+//   `/spec-orch @ag/claude-sonnet-5-5-high build feature`
 //   `/orch-plan model=zd/gpt-6.1-sol build feature`
 //   `/orch-plan ag/claude-sonnet-5-5-high build feature` (when token contains `/`)
 function parseTriggerOrchestrator(cleanedText, cmd) {
@@ -50,6 +51,10 @@ function parseTriggerOrchestrator(cleanedText, cmd) {
   if (/^model=\S+/i.test(firstToken)) return firstToken.slice(6);
   if (/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(firstToken)) return firstToken;
   return null;
+}
+
+function isSpecOffCommand(cleanedText) {
+  return /^\/spec\s+off(?:\s|$)/i.test(String(cleanedText || ''));
 }
 
 function normalizeInputItems(body) {
@@ -102,6 +107,7 @@ function detectRequest(body, settings = {}) {
   }
 
   const triggerCmd = String(settings.trigger_command || '/orch-plan').trim();
+  const specOrchCmd = String(settings.spec_orch_command || '/spec-orch').trim();
   const offCmd = String(settings.off_command || '/orch-off').trim();
 
   // 1. SUBAGENT: check ONLY first 3 role === 'user' items in body.input
@@ -128,9 +134,10 @@ function detectRequest(body, settings = {}) {
     }
   }
 
-  // 2. ORCH: walk items in order for last trigger_command vs last closer (set_plan_state COMPLETED or off_command)
+  // 2. ORCH: walk items in order for last trigger (/orch-plan or /spec-orch) vs last closer (set_plan_state COMPLETED, /orch-off, or /spec off)
   let lastTriggerIndex = -1;
   let lastTriggerModel = null;
+  let lastTriggerKind = null;
   let lastCloserIndex = -1;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -141,10 +148,15 @@ function detectRequest(body, settings = {}) {
     }
     if (it.role === 'user' && it.type !== 'function_call' && it.type !== 'function_call_output') {
       const cleaned = stripIdeContext(extractUserText(it.content));
-      if (startsWithCommand(cleaned, offCmd)) {
+      if (startsWithCommand(cleaned, offCmd) || isSpecOffCommand(cleaned)) {
         lastCloserIndex = i;
+      } else if (specOrchCmd && startsWithCommand(cleaned, specOrchCmd)) {
+        lastTriggerIndex = i;
+        lastTriggerKind = 'spec-orch';
+        lastTriggerModel = parseTriggerOrchestrator(cleaned, specOrchCmd);
       } else if (startsWithCommand(cleaned, triggerCmd)) {
         lastTriggerIndex = i;
+        lastTriggerKind = 'orch-plan';
         lastTriggerModel = parseTriggerOrchestrator(cleaned, triggerCmd);
       }
     }
@@ -152,7 +164,15 @@ function detectRequest(body, settings = {}) {
 
   if (lastTriggerIndex >= 0 && lastCloserIndex < lastTriggerIndex) {
     const clientModel = body && typeof body.model === 'string' ? body.model : null;
-    return { kind: 'ORCH', marker: null, requestedOrchestrator: lastTriggerModel, clientModel, needs, reason: 'trigger_active' };
+    return {
+      kind: 'ORCH',
+      marker: null,
+      triggerKind: lastTriggerKind,
+      requestedOrchestrator: lastTriggerModel,
+      clientModel,
+      needs,
+      reason: lastTriggerKind === 'spec-orch' ? 'spec_orch_active' : 'trigger_active',
+    };
   }
 
   return { kind: 'PASSTHROUGH', marker: null, needs, reason: 'normal' };
