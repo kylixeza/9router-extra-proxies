@@ -66,3 +66,14 @@ segment; `git status|diff|log|show` only after later successful `git commit`.
 - Tests: `npm test` (`db-sync.test.js`, `admin-api.test.js`, `pipeline.test.js`).
 - Fast rollback: toggle `enabled = false` in `/orch` (Orchestrator tab) or point IDE back to `:20130`.
 
+# Spec-Driven Development modes (`/spec`, `/spec-plan`, `/spec-orch`, 2026-11-29)
+- 3 entry modes targeting living specs under `<project>/.specs/<slug>/` (`requirements.md`, `design.md`, `tasks.md`, optional `delta.md`):
+  - `/spec <feature>`: standalone SDD (no `set_plan_state`, no `.artifacts/` plan files, `ask_user` gates).
+  - `/spec-plan <feature>`: SDD + Planning workflow (`.specs/<slug>/` + 4 cache plan artifacts + `set_plan_state` + Project Copy).
+  - `/spec-orch [@model] <feature>`: SDD + Planning + `orchestration_layer` routing (`<orch-roster>`, `[[ORCH ...]]` workers/fixers).
+- Context layer (`context_layer/spec_mode.js`): detects active mode/phase across Responses/Chat, suppresses conflicting skills (`to-spec`, `implement-spec`, `loop-me`), appends cache-safe `<spec-context ... />` on latest user turn only, emits `x-spec-mode` / `x-spec-phase` headers. Env: `SPEC_MODE_ENABLED` (`true`), `SPEC_SUPPRESS_CONFLICT_SKILLS` (`true`).
+- Orchestration layer (`orchestration_layer/detector.js`): triggers `ORCH` on `/spec-orch` (`spec_orch_command` setting) and closes on `/spec off` (alongside `/orch-off` and `set_plan_state(COMPLETED)`). `/spec` and `/spec-plan` remain passthrough.
+- Instructions sync: canonical SDD protocol in `storage_layer/spec_instructions.md`, synced idempotently to `instructions.active` via `node storage_layer/sync_spec_instructions.js --apply` (auto-saves backup under `storage_layer/.backups/`).
+- Rollback: `node storage_layer/sync_spec_instructions.js --rollback <backupPath>` (and/or set `SPEC_MODE_ENABLED=false`).
+- Upgrade path: if hard SSE tool-call write blocking or a dedicated Spec UI is ever needed, promote to standalone `spec_layer` (`:20132`) reusing the same `.specs/<slug>/` layout and EARS IDs.
+

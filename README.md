@@ -8,10 +8,10 @@ Local 3-layer HTTP proxy sitting in front of [9router](http://127.0.0.1:20128) (
 Agent (IDE / CLI)
   │
   ▼
-:20131  orchestration_layer   Role routing (/orch-plan + [[ORCH ...]] markers), roster injection, /orch dashboard
+:20131  orchestration_layer   Role routing (/orch-plan, /spec-orch + [[ORCH ...]] markers), roster injection, /orch dashboard
   │
   ▼
-:20130  context_layer         Tool/skill keyword gating, lossless compaction & disk spill, token budget alerts, Valiant dashboard
+:20130  context_layer         Tool/skill keyword gating, /spec* SDD context, lossless compaction & disk spill, token budget alerts, Valiant dashboard
   │
   ▼
 :20129  connection_layer      Forced model rewrite, retries, model fallback, short POST dedup, secret redaction, Leon dashboard
@@ -152,6 +152,8 @@ schtasks /Delete /TN "9router-proxy" /F
 - `PROMPT_CACHE_CLAUDE_RESPONSES` (`false`)
 - `PROMPT_CACHE_MIN_TOKENS` (`2048`)
 - `PROMPT_CACHE_MIN_TURNS` (`2`)
+- `SPEC_MODE_ENABLED` (`true`)
+- `SPEC_SUPPRESS_CONFLICT_SKILLS` (`true`)
 
 ### Connection Layer (`:20129`)
 - `PORT` (`20129`)
@@ -180,4 +182,4 @@ schtasks /Delete /TN "9router-proxy" /F
 npm test
 ```
 
-Runs `conversation.test.js`, `prompt-cache.test.js`, `db-sync.test.js`, `admin-api.test.js`, and `pipeline.test.js` against ephemeral mock servers (`pipeline.test.js` runs hermetically with `LOG_TO_PG=false`; `db-sync.test.js` also verifies PostgreSQL table migration if `LOG_TO_PG` is enabled).
+Runs `conversation.test.js`, `prompt-cache.test.js`, `spec-mode.test.js`, `db-sync.test.js`, `admin-api.test.js`, and `pipeline.test.js` against ephemeral mock servers (`pipeline.test.js` runs hermetically with `LOG_TO_PG=false`; `db-sync.test.js` also verifies PostgreSQL table migration if `LOG_TO_PG` is enabled).
