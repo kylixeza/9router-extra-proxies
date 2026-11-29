@@ -815,6 +815,57 @@ function sendHttpRequest(baseUrl, method, path, rawBody, extraHeaders = {}) {
     } finally {
       r9Mode = { type: 'json' };
     }
+
+    // =========================================================================
+    // Scenario 18: SDD 3-mode pipeline (/spec, /spec-plan, /spec-orch, /spec off)
+    // =========================================================================
+    const mkSpecReq = texts => ({
+      model: 'muse/muse-spark-1.3',
+      instructions: 'Static instructions.',
+      tools: [{ type: 'function', name: 'read_file', parameters: { type: 'object', properties: {} } }],
+      input: texts.map(t => ({ role: 'user', content: [{ type: 'input_text', text: `<ide-context>doc</ide-context>\n\n${t}` }] })),
+    });
+
+    // 18a. /spec -> orchestration PASSTHROUGH, context emits x-spec-mode=spec + <spec-context>
+    r9Received.length = 0;
+    const sp1 = await sendHttpRequest(orch.url, 'POST', '/v1/responses', mkSpecReq(['/spec Add rate limiting']));
+    assert.equal(sp1.status, 200);
+    assert.equal(sp1.headers['x-orch-kind'], 'passthrough');
+    assert.equal(sp1.headers['x-spec-mode'], 'spec');
+    assert.equal(sp1.headers['x-spec-phase'], 'requirements');
+    assert.equal(r9Received[0].parsed.model, 'muse/muse-spark-1.3');
+    assert.match(r9Received[0].parsed.input[0].content[0].text, /<spec-context mode="spec" phase="requirements"/);
+
+    // 18b. /spec-plan -> orchestration PASSTHROUGH, context emits x-spec-mode=spec-plan
+    r9Received.length = 0;
+    const sp2 = await sendHttpRequest(orch.url, 'POST', '/v1/responses', mkSpecReq(['/spec-plan Add offline queue']));
+    assert.equal(sp2.status, 200);
+    assert.equal(sp2.headers['x-orch-kind'], 'passthrough');
+    assert.equal(sp2.headers['x-spec-mode'], 'spec-plan');
+    assert.equal(sp2.headers['x-spec-phase'], 'requirements');
+    assert.equal(r9Received[0].parsed.model, 'muse/muse-spark-1.3');
+    assert.match(r9Received[0].parsed.input[0].content[0].text, /<spec-context mode="spec-plan" phase="requirements"/);
+
+    // 18c. /spec-orch -> orchestration routes to orchestrator + injects <orch-roster>, context emits x-spec-mode=spec-orch + <spec-context>
+    r9Received.length = 0;
+    const sp3 = await sendHttpRequest(orch.url, 'POST', '/v1/responses', mkSpecReq(['/spec-orch @ag/claude-opus-4-6-thinking Multi-tenant auth']));
+    assert.equal(sp3.status, 200);
+    assert.equal(sp3.headers['x-orch-kind'], 'orchestrator');
+    assert.equal(sp3.headers['x-orch-routed-model'], 'ag/claude-opus-4-6-thinking');
+    assert.equal(sp3.headers['x-spec-mode'], 'spec-orch');
+    assert.equal(sp3.headers['x-spec-phase'], 'requirements');
+    assert.equal(r9Received[0].parsed.model, 'ag/claude-opus-4-6-thinking');
+    const sp3Text = r9Received[0].parsed.input[0].content[0].text;
+    assert.ok(sp3Text.includes('<orch-roster'), '18c: /spec-orch must include <orch-roster>');
+    assert.ok(sp3Text.includes('<spec-context mode="spec-orch"'), '18c: /spec-orch must include <spec-context>');
+
+    // 18d. /spec off closes both orchestration_layer and context_layer spec mode
+    r9Received.length = 0;
+    const sp4 = await sendHttpRequest(orch.url, 'POST', '/v1/responses', mkSpecReq(['/spec-orch Multi-tenant auth', '/spec off']));
+    assert.equal(sp4.status, 200);
+    assert.equal(sp4.headers['x-orch-kind'], 'passthrough');
+    assert.equal(sp4.headers['x-spec-mode'], undefined);
+    assert.equal(r9Received[0].parsed.model, 'muse/muse-spark-1.3');
   } finally {
     await orch.close();
     await hopSpy.close();
