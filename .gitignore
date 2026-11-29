@@ -25,6 +25,7 @@ kiro_layer/__pycache__/
 
 # Captured/local fixtures containing user context
 context_layer/fixtures/
+storage_layer/.backups/
 
 # Secrets & local env
 .env
