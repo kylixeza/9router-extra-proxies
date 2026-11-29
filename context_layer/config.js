@@ -90,6 +90,9 @@ const CFG = {
   promptCacheClaudeResponses: flag('PROMPT_CACHE_CLAUDE_RESPONSES', false),
   promptCacheMinTokens: num('PROMPT_CACHE_MIN_TOKENS', 2048),
   promptCacheMinTurns: num('PROMPT_CACHE_MIN_TURNS', 2),
+
+  specModeEnabled: flag('SPEC_MODE_ENABLED', true),
+  specSuppressConflictSkills: flag('SPEC_SUPPRESS_CONFLICT_SKILLS', true),
 };
 
 const PAUSE_MARKER = '[9router-context-paused]';
@@ -121,6 +124,7 @@ const stats = {
   hugeToolOutputs: 0,
   prefixStabilized: 0,
   cacheBreakpointsInjected: 0,
+  specModeRequests: 0,
   currentAgentContext: {
     updatedAt: null,
     conversationId: null,

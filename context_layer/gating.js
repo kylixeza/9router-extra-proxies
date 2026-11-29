@@ -4,6 +4,7 @@ const { extractText } = require('./conversation');
 const { getCharsPerToken, estimateStringTokens, estimateToolsTokens } = require('./tokens');
 const { normalizeMessages, compactContextByTokens, stripSchema } = require('./compact');
 const { applyContextPromptCache } = require('./prompt_cache');
+const { CONFLICTING_SPEC_SKILLS, detectSpecSession, injectSpecContext } = require('./spec_mode');
 const toolIndex = require('./tool_index');
 
 const STOP_WORDS = new Set(['com', 'org', 'io', 'net', 'mcp', 'server', 'app', 'the']);
@@ -256,17 +257,25 @@ Only use keywords from the lists above. If none match, reply with: KEYWORDS: non
     }
   } catch (e) { console.error('[tool-index] index failed:', e.message); }
   // 8. Prompt keyword match -> keep tools (gateTools) + keep skills (DB base or profile).
+  const specMode = detectSpecSession(body, CFG);
   let keepSkills = new Set();
   try {
     const q = userQuestionTexts(body).join('\n');
     if (toolIndex.hasIndex()) keepSkills = toolIndex.matchedSkillsForPrompt(q);
   } catch (_) {}
+  if (specMode.active && CFG.specSuppressConflictSkills !== false) {
+    for (const sk of CONFLICTING_SPEC_SKILLS) keepSkills.delete(sk);
+  }
   let dbRes = { usedDb: false };
   try { dbRes = applyDbInstructions(body, keepSkills); } catch (_) {}
   const gate = gateTools(body);
   const prof = dbRes.usedDb
     ? { profile: 'db', skillsRemoved: 0, skillsKept: dbRes.skillsKept || 0 }
     : applyInstructionProfile(body, keepSkills);
+  if (specMode.active) {
+    injectSpecContext(body, specMode);
+    stats.specModeRequests++;
+  }
 
   if (Array.isArray(body.tools)) {
     const nameOf = t => (t && ((t.function && t.function.name) || t.name)) || '';
@@ -373,6 +382,7 @@ Only use keywords from the lists above. If none match, reply with: KEYWORDS: non
     unloaded: gate.unloaded.map(u => `${u.label}(${u.n})`),
     profile: prof.profile,
     indexed,
+    specMode,
     prefixHash: cacheRes.prefixHash,
     cacheBreakpoints: cacheRes.breakpointsAdded,
   };

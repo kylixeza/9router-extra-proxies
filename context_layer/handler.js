@@ -112,6 +112,10 @@ async function handle(req, res) {
   if (convId) contextHeaders['x-conversation-id'] = convId;
   if (reqMeta.prefixHash) contextHeaders['x-context-prefix-hash'] = reqMeta.prefixHash;
   if (reqMeta.cacheBreakpoints > 0) contextHeaders['x-context-cache-breakpoints'] = String(reqMeta.cacheBreakpoints);
+  if (reqMeta.specMode && reqMeta.specMode.active) {
+    contextHeaders['x-spec-mode'] = reqMeta.specMode.mode;
+    if (reqMeta.specMode.phase) contextHeaders['x-spec-phase'] = reqMeta.specMode.phase;
+  }
   if (reqMeta.changes) {
     const c = reqMeta.changes;
     if (reqMeta.unloaded && reqMeta.unloaded.length) contextHeaders['x-context-tools-unloaded'] = reqMeta.unloaded.join(',');
