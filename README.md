@@ -30,7 +30,7 @@ Agent (IDE / CLI)
 | :--- | :--- |
 | [9router-proxy.js](9router-proxy.js) | Single-process entrypoint starting `connection_layer`, `context_layer`, and `orchestration_layer` |
 | [orchestration_layer/](orchestration_layer) | Request detector, role-based router (`orchestrator`, `worker`, `fixer`), capability adapter, `<orch-roster>` injector, and `/orch` dashboard (incl. Symphony Monitor) |
-| [context_layer/](context_layer) | Keyword-based MCP tool/skill gating, tool output dedup/offload/spill, token calibration, macOS high-token confirmation dialog, and Valiant dashboard (`/dashboard`) |
+| [context_layer/](context_layer) | Keyword-based MCP tool/skill gating, doom-loop breaker (nudge → pause), tool output dedup/offload/spill, token calibration, macOS high-token confirmation dialog, and Valiant dashboard (`/dashboard`) |
 | [connection_layer/](connection_layer) | Keep-alive upstream forwarding, retry/fallback chains, request coalescing/dedup, secret redaction on logs, and Leon dashboard (`/dashboard`) |
 | [storage_layer/](storage_layer) | PostgreSQL schema (`proxy_logs`, `instructions`, `orch_models`, `orch_settings`, `orch_calls`), backfill script, and project detection |
 
@@ -141,7 +141,7 @@ schtasks /Delete /TN "9router-proxy" /F
 | Layer | Dashboard | Health / Stats |
 | :--- | :--- | :--- |
 | Orchestration (`:20131`) | `http://127.0.0.1:20131/orch` | `GET /orch/api/health`, `GET /orch/roster`, `GET /orch/api/live` |
-| Context (`:20130`, Valiant) | `http://127.0.0.1:20130/dashboard` | `GET /context-health`, `GET /context-stats` |
+| Context (`:20130`, Valiant) | `http://127.0.0.1:20130/dashboard` | `GET /context-health`, `GET /context-stats`, `GET /api/loop-guard` |
 | Connection (`:20129`, Leon) | `http://127.0.0.1:20129/dashboard` | `GET /health`, `GET /stats` |
 
 ## Environment Variables
@@ -154,6 +154,8 @@ schtasks /Delete /TN "9router-proxy" /F
 - `PROMPT_CACHE_MIN_TURNS` (`2`)
 - `SPEC_MODE_ENABLED` (`true`)
 - `SPEC_SUPPRESS_CONFLICT_SKILLS` (`true`)
+- `LOOP_GUARD_ENABLED` (`true`), `LOOP_GUARD_DIALOG` (`true`, macOS dialog for top-level chats; otherwise chat-only pause)
+- `LOOP_REPEAT_NUDGE` / `LOOP_REPEAT_PAUSE` (`3` / `5`), `LOOP_ERROR_NUDGE` / `LOOP_ERROR_PAUSE` (`3` / `5`), `LOOP_PINGPONG_NUDGE` / `LOOP_PINGPONG_PAUSE` (`3` / `4` cycles), `LOOP_SPIRAL_NUDGE` / `LOOP_SPIRAL_PAUSE` (`4` / `8`)
 
 ### Connection Layer (`:20129`)
 - `PORT` (`20129`)
@@ -182,4 +184,4 @@ schtasks /Delete /TN "9router-proxy" /F
 npm test
 ```
 
-Runs `conversation.test.js`, `prompt-cache.test.js`, `spec-mode.test.js`, `db-sync.test.js`, `admin-api.test.js`, and `pipeline.test.js` against ephemeral mock servers (`pipeline.test.js` runs hermetically with `LOG_TO_PG=false`; `db-sync.test.js` also verifies PostgreSQL table migration if `LOG_TO_PG` is enabled).
+Runs `conversation.test.js`, `prompt-cache.test.js`, `spec-mode.test.js`, `loop-guard.test.js`, `db-sync.test.js`, `admin-api.test.js`, and `pipeline.test.js` against ephemeral mock servers (`pipeline.test.js` runs hermetically with `LOG_TO_PG=false`; `db-sync.test.js` also verifies PostgreSQL table migration if `LOG_TO_PG` is enabled).

@@ -77,3 +77,12 @@ segment; `git status|diff|log|show` only after later successful `git commit`.
 - Rollback: `node storage_layer/sync_spec_instructions.js --rollback <backupPath>` (and/or set `SPEC_MODE_ENABLED=false`).
 - Upgrade path: if hard SSE tool-call write blocking or a dedicated Spec UI is ever needed, promote to standalone `spec_layer` (`:20132`) reusing the same `.specs/<slug>/` layout and EARS IDs.
 
+# Doom-loop breaker (`context_layer/loop_guard.js`, 2026-11-30)
+- Runs in `context_layer` on the raw request, before `shapeRequest` (dedup/offload would hide repeated outputs). Only tool activity after the last real user message counts.
+- Patterns (trailing run, env-tunable): same call + same result (`repeat`, nudge 3 / pause 5), same call failing (`errorRepeat`, 3 / 5), A/B alternation with unchanged results (`pingpong`, 3 / 4 cycles), consecutive tool errors (`errorSpiral`, 4 / 8). Args hashed with sorted keys; ISO timestamps and `123ms`-style durations ignored in results. Errors come only from structured signals (non-zero `exitCode`, `status:"error"`, a real top-level `error`, `Error:` prefix, `is_error`).
+- Nudge: appends a `<loop-guard ...>` block to the last tool output of the outgoing request only (prefix cache untouched, nothing rewritten). Header `x-context-loop-guard: type=..;count=..;action=nudge`.
+- Pause: top-level chats on macOS get a dialog (Continue / Disable for this chat / Stop). Timeout, `[[ORCH ...]]` sub-agents, non-macOS, or `LOOP_GUARD_DIALOG=false` get a chat reply tagged `[9router-loop-guard]`; reply `continue`, `continue-noloop`, or `stop` (`resume` after stop). Commands only count right after that reply.
+- `sendSyntheticAssistantReply` now speaks the Responses API (`/v1/responses` SSE + JSON), which also fixes the 150k-token pause in Android Studio.
+- Visibility: `/context-stats` → `loopGuard`, `GET /api/loop-guard`, "Loop guard" card on `:20130/dashboard`, `[loop-guard]` console lines. In-memory only.
+- False-positive check: `node context_layer/test/loop-guard.replay.js` (replays `logs/*.json`; 0 detections on 2026-11-29 traffic).
+- Rollback: `LOOP_GUARD_ENABLED=false` (or `LOOP_GUARD_DIALOG=false` to keep chat-only pauses).

@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "9Router Proxy 3-Layer Architecture",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "views": [
+      {
+        "id": "main-pipeline",
+        "label": "Main Request Pipeline",
+        "focus": ["ide", "orch", "ctx", "conn", "router9", "providers"],
+        "note": "Primary HTTP pipeline from IDE/CLI through 3 local proxy layers to 9router and model providers."
+      },
+      {
+        "id": "orch-control",
+        "label": "Orchestration & Roster",
+        "focus": ["ide", "orch", "pg", "router9"],
+        "note": "Orchestration layer detects /orch-plan and [[ORCH]] markers, syncs model caps from 9router, and reads/writes PostgreSQL."
+      },
+      {
+        "id": "context-shaping",
+        "label": "Context Shaping & Spill",
+        "focus": ["ctx", "spill", "pg"],
+        "note": "Context layer gates MCP tools/skills, offloads large tool results to disk spill, and fetches DB instruction profiles."
+      },
+      {
+        "id": "resilience-logging",
+        "label": "Resilience & Observability",
+        "focus": ["conn", "pg", "logs", "router9"],
+        "note": "Connection layer enforces forced model rewrites, retries, fallbacks, short-TTL dedup, and redacting request logs."
+      }
+    ]
+  },
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "9router-proxy Process (Node.js · localhost)",
+      "wraps": ["orch", "ctx", "conn"]
+    },
+    {
+      "kind": "security-group",
+      "label": "Local Persistence & State",
+      "wraps": ["pg", "spill", "logs"]
+    }
+  ],
+  "components": [
+    {
+      "id": "ide",
+      "type": "frontend",
+      "label": "IDE / CLI Agent",
+      "sublabel": "OpenAI /v1/responses",
+      "pos": [40, 220],
+      "size": [145, 72]
+    },
+    {
+      "id": "orch",
+      "type": "backend",
+      "label": "Orchestration Layer",
+      "sublabel": ":20131 · /orch UI",
+      "tag": "Role Router & Adapter",
+      "pos": [290, 220],
+      "size": [170, 72]
+    },
+    {
+      "id": "ctx",
+      "type": "backend",
+      "label": "Context Layer",
+      "sublabel": ":20130 · Valiant UI",
+      "tag": "Gate & Compaction",
+      "pos": [565, 220],
+      "size": [170, 72]
+    },
+    {
+      "id": "conn",
+      "type": "security",
+      "label": "Connection Layer",
+      "sublabel": ":20129 · Leon UI",
+      "tag": "Retry · Fallback · Dedup",
+      "pos": [840, 220],
+      "size": [170, 72]
+    },
+    {
+      "id": "router9",
+      "type": "messagebus",
+      "label": "9router Upstream",
+      "sublabel": ":20128 · /v1/models",
+      "tag": "Model Router",
+      "pos": [1115, 220],
+      "size": [160, 72]
+    },
+    {
+      "id": "providers",
+      "type": "external",
+      "label": "LLM Providers",
+      "sublabel": "Claude · GPT · Gemini",
+      "pos": [1115, 440],
+      "size": [160, 68]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "storage_layer :5432",
+      "tag": "proxy_logs · orch_*",
+      "pos": [565, 440],
+      "size": [170, 72]
+    },
+    {
+      "id": "spill",
+      "type": "database",
+      "label": "Disk Spill Cache",
+      "sublabel": "./spilled/",
+      "tag": "Tool Output Offload",
+      "pos": [565, 80],
+      "size": [170, 72]
+    },
+    {
+      "id": "logs",
+      "type": "database",
+      "label": "Redacted File Logs",
+      "sublabel": "./logs/*.json",
+      "tag": "PG Fallback Store",
+      "pos": [840, 440],
+      "size": [170, 72]
+    }
+  ],
+  "connections": [
+    {
+      "id": "ide-to-orch",
+      "from": "ide",
+      "to": "orch",
+      "label": "POST /v1/responses",
+      "labelDy": -14,
+      "variant": "emphasis"
+    },
+    {
+      "id": "orch-to-ctx",
+      "from": "orch",
+      "to": "ctx",
+      "label": "x-orch-model",
+      "labelDy": -14,
+      "variant": "emphasis"
+    },
+    {
+      "id": "ctx-to-conn",
+      "from": "ctx",
+      "to": "conn",
+      "label": "x-proxy-prefix-hash",
+      "labelDy": -14,
+      "variant": "emphasis"
+    },
+    {
+      "id": "conn-to-router9",
+      "from": "conn",
+      "to": "router9",
+      "label": "Keep-Alive + Retry",
+      "labelDy": -14,
+      "variant": "emphasis"
+    },
+    {
+      "id": "router9-to-providers",
+      "from": "router9",
+      "to": "providers",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Dispatch LLM",
+      "labelAt": [1195, 366],
+      "variant": "emphasis"
+    },
+    {
+      "id": "orch-sync-router9",
+      "from": "orch",
+      "to": "router9",
+      "fromSide": "top",
+      "toSide": "top",
+      "label": "GET /v1/models sync",
+      "labelSegment": 1,
+      "labelDy": -14,
+      "via": [[375, 40], [1195, 40]],
+      "variant": "dashed"
+    },
+    {
+      "id": "orch-to-pg",
+      "from": "orch",
+      "to": "pg",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "label": "orch_models / orch_calls",
+      "labelAt": [460, 456],
+      "variant": "dashed"
+    },
+    {
+      "id": "ctx-to-spill",
+      "from": "ctx",
+      "to": "spill",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "Spill huge tools",
+      "labelAt": [650, 186],
+      "variant": "dashed"
+    },
+    {
+      "id": "ctx-to-pg",
+      "from": "ctx",
+      "to": "pg",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Instruction profiles",
+      "labelAt": [650, 366],
+      "variant": "dashed"
+    },
+    {
+      "id": "conn-to-pg",
+      "from": "conn",
+      "to": "pg",
+      "fromSide": "bottom",
+      "toSide": "right",
+      "label": "proxy_logs + redact",
+      "variant": "security"
+    },
+    {
+      "id": "conn-to-logs",
+      "from": "conn",
+      "to": "logs",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "Fallback JSON",
+      "labelAt": [938, 366],
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Orchestration (:20131)",
+      "items": [
+        "Detects /orch-plan and [[ORCH]] markers",
+        "Injects <orch-roster> and adapts caps",
+        "Forces model via x-orch-model header"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Context (:20130 · Valiant)",
+      "items": [
+        "Keyword-gates MCP tools & IDE skills",
+        "Dedups, offloads & spills huge outputs",
+        "Stabilizes prompt cache & token alerts"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Connection (:20129 · Leon)",
+      "items": [
+        "Honors x-orch-model or runs fallback chain",
+        "8s POST dedup, inflight coalesce & retries",
+        "Redacts secrets to PostgreSQL / logs"
+      ]
+    }
+  ]
+}

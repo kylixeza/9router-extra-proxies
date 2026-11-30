@@ -42,6 +42,8 @@ Agent (IDE / CLI)
 ---
 
 #### 2. Doom-Loop / Thrashing Detector & Circuit Breaker
+> **Status: Implemented (2026-11-30)** in `context_layer/loop_guard.js`. See `NOTES.md` → "Doom-loop breaker".
+
 *Inspired by: OpenHands (`StuckDetector`), OpenCode (doom-loop guard), Cline (`consecutiveMistakeLimit`)*
 
 - **Pipeline Placement:** `context_layer` (reuses `convId`, `sendSyntheticAssistantReply`, macOS confirmation dialog).
@@ -405,7 +407,7 @@ New proxy layers or sidecar services worth implementing as separate components o
 | # | Feature | Target Layer | Complexity | Prompt-Cache Impact | Primary Value |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | Prompt Cache Breakpoint & Prefix Stabilizer | `context` / `connection` | Low | Strong positive | 50–90% input cost & TTFT win |
-| 2 | Doom-Loop / Thrashing Circuit Breaker | `context` | Low | Neutral | Stops stuck agent loops |
+| 2 | Doom-Loop / Thrashing Circuit Breaker ✅ implemented | `context` | Low | Neutral | Stops stuck agent loops |
 | 3 | Malformed Tool-Call Auto-Repair | `connection` / `orchestration` | Medium | Neutral | Makes cheap/OSS models reliable |
 | 4 | Dynamic Complexity & Effort Auto-Router | `orchestration` | Medium | Positive (effort scaling) | Automatic cost/speed balance |
 | 5 | Semantic Rolling History Summarizer | `context` | Medium | 1x miss on trigger | Endless sessions past context cap |
