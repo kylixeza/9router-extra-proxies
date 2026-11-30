@@ -70,6 +70,11 @@ function deduplicateIdenticalToolOutputs(msgs) {
 function saveSpillFile(content) {
   if (!CFG.spillToDisk) return null;
   try {
+    // Spilled files are written before the guardrail hop, so scrub here or raw secrets reach disk.
+    if (CFG.spillScrubSecrets) {
+      const r = require('../guardrail_layer/vault').scrub(content);
+      if (r.hits.length) { content = r.text; require('../guardrail_layer/config').stats.spillScrubbed += r.hits.length; }
+    }
     fs.mkdirSync(CFG.spillDir, { recursive: true });
     const hash = crypto.createHash('sha1').update(content).digest('hex').slice(0, 16);
     const filePath = pathMod.join(CFG.spillDir, `tool-${hash}.txt`);

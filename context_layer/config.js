@@ -7,7 +7,8 @@ const num = (k, d) => { const v = parseInt(process.env[k] ?? '', 10); return Num
 const flag = (k, d) => { const v = process.env[k]; return v === undefined ? d : /^(1|true|yes|on)$/i.test(v); };
 
 const CFG = {
-  target: 'http://127.0.0.1:20129',
+  // :20130 -> :20133 guardrail_layer -> :20129. GUARDRAIL_ENABLED=false skips the guardrail hop.
+  target: flag('GUARDRAIL_ENABLED', true) ? 'http://127.0.0.1:20133' : 'http://127.0.0.1:20129',
   port: 20130,
   maxBodyBytes: 25 * 1024 * 1024,
 
@@ -36,6 +37,7 @@ const CFG = {
   hugeKeepTokens: 8000,
 
   spillToDisk: true,
+  spillScrubSecrets: flag('GUARDRAIL_ENABLED', true),
   spillDir: pathMod.join(__dirname, '..', 'spilled'),
   spillKeepFiles: 5000,
   spillMinAgeMs: 14 * 86400000,
