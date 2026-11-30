@@ -35,3 +35,6 @@ storage_layer/.backups/
 *.crt
 *.sqlite
 *.db
+
+# Guardrail runtime verdict ledger
+guardrail_layer/audit/
