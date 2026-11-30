@@ -184,6 +184,31 @@
               </table>
             </div>
           </div>
+
+          <div class="card col-12" id="loopGuardCard">
+            <div class="card-head">
+              <div>
+                <h2>Loop guard</h2>
+                <span class="card-meta" id="lgMeta">stuck-agent detections since proxy start</span>
+              </div>
+              <button type="button" onclick="reloadLoopGuard()" class="btn-text">Refresh</button>
+            </div>
+            <div class="table-wrap">
+              <table class="valiant-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Conversation</th>
+                    <th>Pattern</th>
+                    <th>Tool</th>
+                    <th class="n">Count</th>
+                    <th class="n">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="lgBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- VIEW R: ROUTING RULES (Tabbed Table + Inspector Drawer) -->
@@ -316,6 +341,7 @@
 <script src="/dashboard/assets/js/match.js"></script>
 <script src="/dashboard/assets/js/instructions.js"></script>
 <script src="/dashboard/assets/js/terminal.js"></script>
+<script src="/dashboard/assets/js/loop_guard.js"></script>
 <script src="/dashboard/assets/js/nav.js"></script>
 <script src="/dashboard/assets/js/app.js"></script>
 </body>

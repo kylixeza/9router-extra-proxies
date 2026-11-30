@@ -93,6 +93,18 @@ const CFG = {
 
   specModeEnabled: flag('SPEC_MODE_ENABLED', true),
   specSuppressConflictSkills: flag('SPEC_SUPPRESS_CONFLICT_SKILLS', true),
+
+  loopGuardEnabled: flag('LOOP_GUARD_ENABLED', true),
+  loopGuardDialog: flag('LOOP_GUARD_DIALOG', true),
+  loopRepeatNudge: num('LOOP_REPEAT_NUDGE', 3),
+  loopRepeatPause: num('LOOP_REPEAT_PAUSE', 5),
+  loopErrorNudge: num('LOOP_ERROR_NUDGE', 3),
+  loopErrorPause: num('LOOP_ERROR_PAUSE', 5),
+  loopPingpongNudge: num('LOOP_PINGPONG_NUDGE', 3),
+  loopPingpongPause: num('LOOP_PINGPONG_PAUSE', 4),
+  loopSpiralNudge: num('LOOP_SPIRAL_NUDGE', 4),
+  loopSpiralPause: num('LOOP_SPIRAL_PAUSE', 8),
+  loopEditToolsRx: /^(write_file|replace_file_content|multi_replace_file_content|apply_patch|str_replace\w*|edit_file|create_file)$/,
 };
 
 const PAUSE_MARKER = '[9router-context-paused]';
@@ -125,6 +137,7 @@ const stats = {
   prefixStabilized: 0,
   cacheBreakpointsInjected: 0,
   specModeRequests: 0,
+  loopGuard: { nudges: 0, pauses: 0, dialogs: 0, dialogContinue: 0, disabled: 0, stopped: 0, byType: {} },
   currentAgentContext: {
     updatedAt: null,
     conversationId: null,

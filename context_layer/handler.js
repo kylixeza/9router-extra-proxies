@@ -3,6 +3,7 @@ const { CFG, PAUSE_MARKER, transport, agent, sessionDecisions, stats } = require
 const { getConversationId, checkAndCleanChatConfirmation, rememberDecision, promptMacUserConfirmation, sendSyntheticAssistantReply, usageFromJson, usageFromSseTail } = require('./conversation');
 const { calibrateModel } = require('./tokens');
 const { shapeRequest } = require('./gating');
+const { runLoopGuard } = require('./loop_guard');
 const { sendJson, readBody, collect, repairResponse } = require('./transport');
 
 async function handle(req, res) {
@@ -39,6 +40,7 @@ async function handle(req, res) {
   const isJsonPost = req.method === 'POST' && (req.headers['content-type'] || '').includes('application/json');
   let bodyObj = null;
   let convId = null;
+  let loopHeader = null;
   let reqMeta = { model: null, isStream: false, rawPromptChars: 0, estTokens: 0, effectiveTokens: 0, msgCount: 0, budget: 0, pct: 0, prefixHash: null, cacheBreakpoints: 0 };
 
   const orchBudgetRaw = parseInt(req.headers['x-orch-model-context'] || '', 10);
@@ -53,6 +55,12 @@ async function handle(req, res) {
       if (bodyObj && typeof bodyObj === 'object' && !Array.isArray(bodyObj)) {
         convId = getConversationId(bodyObj, req);
         checkAndCleanChatConfirmation(bodyObj, convId);
+        // Runs on the raw body: shapeRequest's dedup/offload would hide repeated tool outputs.
+        let loop = { handled: false, header: null };
+        try { loop = await runLoopGuard(bodyObj, convId, p, res); }
+        catch (e) { console.error('[loop-guard] error:', e.message); }
+        if (loop.handled) return;
+        loopHeader = loop.header;
         reqMeta = shapeRequest(bodyObj, p, convId, orchOpts);
 
         const currentDecision = sessionDecisions.get(convId);
@@ -113,6 +121,7 @@ async function handle(req, res) {
     'x-context-utilization-pct': String(reqMeta.pct),
   } : {};
   if (convId) contextHeaders['x-conversation-id'] = convId;
+  if (loopHeader) contextHeaders['x-context-loop-guard'] = loopHeader;
   if (reqMeta.prefixHash) contextHeaders['x-context-prefix-hash'] = reqMeta.prefixHash;
   if (reqMeta.cacheBreakpoints > 0) contextHeaders['x-context-cache-breakpoints'] = String(reqMeta.cacheBreakpoints);
   if (reqMeta.specMode && reqMeta.specMode.active) {

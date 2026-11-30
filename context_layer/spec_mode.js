@@ -297,6 +297,8 @@ function injectSpecContext(body, state) {
 }
 
 module.exports = {
+  SUBAGENT_MARKER_RX,
+  stripIdeContext,
   CONFLICTING_SPEC_SKILLS,
   PHASE_ORDER,
   detectSpecSession,

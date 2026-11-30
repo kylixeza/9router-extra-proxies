@@ -35,6 +35,7 @@ async function handleApi(req, res) {
   if (!u.startsWith('/api/')) return false;
 
   if (req.method === 'GET' && u === '/api/index') return void sendJson(res, 200, snapshot());
+  if (req.method === 'GET' && u === '/api/loop-guard') return void sendJson(res, 200, require('./loop_guard').snapshot());
 
   if (req.method === 'GET' && u === '/api/instructions') {
     try {
