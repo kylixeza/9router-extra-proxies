@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "rm-root",
+      "scope": "command",
+      "action": "deny",
+      "pattern": "\\brm\\s+-[a-zA-Z]*[rR][a-zA-Z]*\\s+(?:--no-preserve-root\\s+)?(?:\\/|~\\/?|\\$HOME\\/?|\\/\\*|\\*)(?:\\s|$|[;&|\"'])",
+      "reason": "Recursive delete of the filesystem root, home directory or a bare wildcard."
+    },
+    {
+      "id": "pipe-to-shell",
+      "scope": "command",
+      "action": "deny",
+      "pattern": "\\b(?:curl|wget)\\b[^|;&\\n]*\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b",
+      "reason": "Downloads a script and runs it without review."
+    },
+    {
+      "id": "force-push-protected",
+      "scope": "command",
+      "action": "deny",
+      "pattern": "\\bgit\\s+push\\b(?=[^;&|\\n]*(?:--force\\b|--force-with-lease|\\s-f\\b))[^;&|\\n]*\\b(?:main|master)\\b",
+      "reason": "Force push to main or master rewrites shared history."
+    },
+    {
+      "id": "write-secret-path",
+      "scope": "write_path",
+      "action": "deny",
+      "pattern": "(?:^|\\/)(?:\\.env(?!\\.(?:example|sample|template)$)(?:\\.[\\w.-]+)?|\\.npmrc|\\.netrc|id_rsa|id_ed25519|\\.aws\\/credentials)$|\\/\\.ssh\\/",
+      "reason": "Writes to a file that holds credentials or SSH keys."
+    },
+    {
+      "id": "redirect-secret-path",
+      "scope": "command",
+      "action": "deny",
+      "pattern": "(?:>>?|\\btee\\b(?:\\s+-a)?)\\s*\\S*(?:\\.env(?!\\.(?:example|sample|template)\\b)|\\.ssh\\/|\\.aws\\/credentials)",
+      "reason": "Shell redirect into a credentials file."
+    },
+    {
+      "id": "env-exfil",
+      "scope": "command",
+      "action": "deny",
+      "pattern": "\\b(?:env|printenv)\\b[^\\n]*\\|\\s*(?:curl|nc|ncat|wget)\\b|\\bcurl\\b[^\\n]*(?:-d|--data[\\w-]*)\\s+[^\\n]*\\$\\{?\\w*(?:TOKEN|KEY|SECRET|PASSWORD)",
+      "flags": "i",
+      "reason": "Sends environment variables or a secret variable to a remote host."
+    },
+    {
+      "id": "force-push",
+      "scope": "command",
+      "action": "prompt",
+      "pattern": "\\bgit\\s+push\\b[^;&|\\n]*(?:--force\\b|--force-with-lease|\\s-f\\b)",
+      "reason": "Force push to a non-protected branch."
+    },
+    {
+      "id": "git-push",
+      "scope": "command",
+      "action": "prompt",
+      "pattern": "\\bgit\\s+push\\b",
+      "reason": "Publishes commits to a remote."
+    },
+    {
+      "id": "publish-package",
+      "scope": "command",
+      "action": "prompt",
+      "pattern": "\\b(?:npm|pnpm|yarn)\\s+publish\\b",
+      "reason": "Publishes a package to a public registry."
+    },
+    {
+      "id": "recursive-delete",
+      "scope": "command",
+      "action": "prompt",
+      "pattern": "\\brm\\s+-[a-zA-Z]*[rR]",
+      "reason": "Recursive delete."
+    },
+    {
+      "id": "git-destructive",
+      "scope": "command",
+      "action": "prompt",
+      "pattern": "\\bgit\\s+(?:reset\\s+--hard|clean\\s+-[a-z]*f|branch\\s+-D|checkout\\s+--\\s+\\.)",
+      "reason": "Discards uncommitted work or deletes a branch."
+    },
+    {
+      "id": "sudo",
+      "scope": "command",
+      "action": "prompt",
+      "pattern": "\\bsudo\\b",
+      "reason": "Runs with elevated privileges."
+    },
+    {
+      "id": "sql-drop",
+      "scope": "command",
+      "action": "prompt",
+      "pattern": "\\bdrop\\s+(?:table|database|schema)\\b",
+      "flags": "i",
+      "reason": "Drops database objects."
+    }
+  ]
+}
