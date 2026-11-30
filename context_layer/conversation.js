@@ -71,16 +71,19 @@ function checkAndCleanChatConfirmation(body, convId) {
   }
 }
 
+const appleScriptEscape = v => String(v == null ? '' : v).replace(/[\\"]/g, m => '\\' + m).replace(/[\r\n]+/g, ' ');
+
 function promptMacUserConfirmation(convId, model, tokens, msgCount) {
   if (pendingDialogs.has(convId)) return pendingDialogs.get(convId);
 
   const pr = new Promise(resolve => {
     const tokenStr = tokens.toLocaleString('en-US');
     const limitStr = CFG.tokenAlertThreshold.toLocaleString('en-US');
+    const safeModel = appleScriptEscape(model);
 
     const appleScript = `
-      display notification "Agent input reached ${tokenStr} tokens (>${limitStr}). Paused waiting for confirmation." with title "9router Context Proxy" subtitle "Model: ${model}" sound name "Glass"
-      set msgText to "⚠️ High Input Token Alert\\n\\nAgent input context has reached ${tokenStr} tokens (threshold: ${limitStr}).\\n\\n• Model: ${model}\\n• Messages: ${msgCount}\\n\\nChoose Continue to proceed without asking again, or Stop Conversation to halt immediately."
+      display notification "Agent input reached ${tokenStr} tokens (>${limitStr}). Paused waiting for confirmation." with title "9router Context Proxy" subtitle "Model: ${safeModel}" sound name "Glass"
+      set msgText to "⚠️ High Input Token Alert\\n\\nAgent input context has reached ${tokenStr} tokens (threshold: ${limitStr}).\\n\\n• Model: ${safeModel}\\n• Messages: ${msgCount}\\n\\nChoose Continue to proceed without asking again, or Stop Conversation to halt immediately."
       try
         tell application "System Events"
           activate
@@ -109,8 +112,46 @@ function promptMacUserConfirmation(convId, model, tokens, msgCount) {
   return pr;
 }
 
-function sendSyntheticAssistantReply(res, bodyObj, text) {
+function isResponsesRequest(bodyObj, path) {
+  if (typeof path === 'string' && path) return /\/responses$/.test(path.split('?')[0]);
+  return Boolean(bodyObj && !Array.isArray(bodyObj.messages) && (Array.isArray(bodyObj.input) || typeof bodyObj.input === 'string'));
+}
+
+function sendResponsesReply(res, bodyObj, text) {
+  const hex = () => crypto.randomBytes(6).toString('hex');
+  const id = 'resp_proxy_' + hex();
+  const msgId = 'msg_proxy_' + hex();
+  const createdAt = Math.floor(Date.now() / 1000);
+  const model = (bodyObj && bodyObj.model) || 'context-proxy';
+  const usage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+  const part = { type: 'output_text', text, annotations: [] };
+  const item = { type: 'message', id: msgId, status: 'completed', role: 'assistant', content: [part] };
+  const response = status => ({ id, object: 'response', created_at: createdAt, status, model, output: status === 'completed' ? [item] : [], usage: status === 'completed' ? usage : null });
+
+  if (!(bodyObj && bodyObj.stream)) {
+    const payload = Buffer.from(JSON.stringify(response('completed')));
+    res.writeHead(200, { 'content-type': 'application/json', 'content-length': payload.length });
+    return void res.end(payload);
+  }
+
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'connection': 'keep-alive' });
+  let seq = 0;
+  const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: seq++, ...data })}\n\n`);
+  ev('response.created', { response: response('in_progress') });
+  ev('response.in_progress', { response: response('in_progress') });
+  ev('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } });
+  ev('response.content_part.added', { item_id: msgId, output_index: 0, content_index: 0, part: { ...part, text: '' } });
+  ev('response.output_text.delta', { item_id: msgId, output_index: 0, content_index: 0, delta: text });
+  ev('response.output_text.done', { item_id: msgId, output_index: 0, content_index: 0, text });
+  ev('response.content_part.done', { item_id: msgId, output_index: 0, content_index: 0, part });
+  ev('response.output_item.done', { output_index: 0, item });
+  ev('response.completed', { response: response('completed') });
+  res.end();
+}
+
+function sendSyntheticAssistantReply(res, bodyObj, text, path) {
   if (res.writableEnded || res.destroyed) return;
+  if (isResponsesRequest(bodyObj, path)) return sendResponsesReply(res, bodyObj, text);
   const id = 'chatcmpl-proxy-' + crypto.randomBytes(6).toString('hex');
   const created = Math.floor(Date.now() / 1000);
   const model = (bodyObj && bodyObj.model) || 'context-proxy';
@@ -159,4 +200,4 @@ function sendSyntheticAssistantReply(res, bodyObj, text) {
   res.end(payload);
 }
 
-module.exports = { rememberDecision, extractText, usageFromJson, usageFromSseTail, getConversationId, checkAndCleanChatConfirmation, promptMacUserConfirmation, sendSyntheticAssistantReply };
+module.exports = { appleScriptEscape, isResponsesRequest, rememberDecision, extractText, usageFromJson, usageFromSseTail, getConversationId, checkAndCleanChatConfirmation, promptMacUserConfirmation, sendSyntheticAssistantReply };

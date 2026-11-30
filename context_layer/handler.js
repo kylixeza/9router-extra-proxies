@@ -61,7 +61,8 @@ async function handle(req, res) {
           return sendSyntheticAssistantReply(
             res,
             bodyObj,
-            `🛑 **Conversation Stopped:** This conversation exceeded ${CFG.tokenAlertThreshold.toLocaleString('en-US')} input tokens and was stopped.`
+            `🛑 **Conversation Stopped:** This conversation exceeded ${CFG.tokenAlertThreshold.toLocaleString('en-US')} input tokens and was stopped.`,
+            p
           );
         }
 
@@ -78,14 +79,16 @@ async function handle(req, res) {
             return sendSyntheticAssistantReply(
               res,
               bodyObj,
-              `🛑 **Conversation Stopped:** Input context reached **${reqMeta.effectiveTokens.toLocaleString('en-US')} tokens** and you chose Stop.`
+              `🛑 **Conversation Stopped:** Input context reached **${reqMeta.effectiveTokens.toLocaleString('en-US')} tokens** and you chose Stop.`,
+              p
             );
           } else {
             rememberDecision(convId, 'awaiting_chat');
             return sendSyntheticAssistantReply(
               res,
               bodyObj,
-              `⏸️ **Conversation Paused** ${PAUSE_MARKER}\nInput context reached **${reqMeta.effectiveTokens.toLocaleString('en-US')} tokens** (>${CFG.tokenAlertThreshold.toLocaleString('en-US')}).\n\n- Reply **continue** to proceed.\n- Reply **stop** to end.`
+              `⏸️ **Conversation Paused** ${PAUSE_MARKER}\nInput context reached **${reqMeta.effectiveTokens.toLocaleString('en-US')} tokens** (>${CFG.tokenAlertThreshold.toLocaleString('en-US')}).\n\n- Reply **continue** to proceed.\n- Reply **stop** to end.`,
+              p
             );
           }
         }
