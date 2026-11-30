@@ -233,6 +233,7 @@ New proxy layers or sidecar services worth implementing as separate components o
 ---
 
 #### P2. Security, PII Vault & Tool-Call Guardrail Proxy (`guardrail_layer`)
+> **Status: v1 implemented (2026-11-30)** in `guardrail_layer/` on `:20133`: secret vault, tool-call firewall, verdict audit, dashboard. Not yet built: indirect prompt-injection scanner, PII detection, Anthropic `/v1/messages`. See `README.md` → "Guardrail Layer".
 *Inspired by: Claude Code `PreToolUse` hooks, Codex CLI `.rules` (`prefix_rule`), Cline/Roo Code command denylists, LiteLLM Presidio, Portkey Guardrails, Lakera / Llama Guard*
 
 - **Topology:** Inline security boundary between `context_layer` and `connection_layer` (e.g. `:20133`, `:20130 -> :20133 -> :20129`).
