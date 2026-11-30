@@ -866,6 +866,30 @@ function sendHttpRequest(baseUrl, method, path, rawBody, extraHeaders = {}) {
     assert.equal(sp4.headers['x-orch-kind'], 'passthrough');
     assert.equal(sp4.headers['x-spec-mode'], undefined);
     assert.equal(r9Received[0].parsed.model, 'muse/muse-spark-1.3');
+
+    // 19. Loop guard: nudge reaches 9router through all 3 layers; pause is answered at context_layer
+    ctxConfig.CFG.loopGuardDialog = false;
+    const mkLoop = (n, conv) => {
+      const input = [{ role: 'user', content: [{ type: 'input_text', text: 'run the tests' }] }];
+      for (let i = 0; i < n; i++) {
+        input.push({ type: 'function_call', name: 'run_shell_command', arguments: JSON.stringify({ command: 'npm test' }), call_id: `${conv}_${i}` });
+        input.push({ type: 'function_call_output', call_id: `${conv}_${i}`, output: '{"exitCode":"0","stdout":"same"}' });
+      }
+      return { model: 'muse/muse-spark-1.3', stream: true, instructions: 'Static.', input };
+    };
+    r9Received.length = 0;
+    const lgN = await sendHttpRequest(orch.url, 'POST', '/v1/responses', mkLoop(3, 'lg_nudge'), { 'x-conversation-id': 'conv_pipeline_lg_nudge' });
+    assert.equal(lgN.status, 200);
+    assert.equal(lgN.headers['x-context-loop-guard'], 'type=repeat;count=3;action=nudge');
+    const lgLast = r9Received[0].parsed.input[r9Received[0].parsed.input.length - 1];
+    assert.match(lgLast.output, /<loop-guard type="repeat" count="3"/);
+
+    r9Received.length = 0;
+    const lgP = await sendHttpRequest(orch.url, 'POST', '/v1/responses', mkLoop(5, 'lg_pause'), { 'x-conversation-id': 'conv_pipeline_lg_pause' });
+    assert.equal(lgP.status, 200);
+    assert.equal(r9Received.length, 0, '19: paused request must not reach 9router');
+    assert.match(lgP.text, /event: response\.completed/);
+    assert.ok(lgP.text.includes('[9router-loop-guard]'));
   } finally {
     await orch.close();
     await hopSpy.close();
