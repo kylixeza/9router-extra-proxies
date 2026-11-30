@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guardrail - security layer</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/dashboard/assets/guardrail.css">
+</head>
+<body>
+<a href="#main" class="skip-link">Skip to content</a>
+
+<div class="app">
+  <aside class="rail" aria-label="Guardrail navigation">
+    <!-- [LOGO] text placeholder: no logo was supplied -->
+    <a href="#main" class="rail-brand" title="Guardrail (:20133)" aria-label="Guardrail home"><span aria-hidden="true">Gr</span></a>
+    <nav class="rail-group" aria-label="Sections">
+      <button type="button" id="navLedger" class="rail-link active" aria-current="page" title="Verdict ledger" aria-label="Verdict ledger">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+      </button>
+      <button type="button" id="navPolicy" class="rail-link" title="Policy rules" aria-label="Policy rules">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>
+      </button>
+    </nav>
+    <div class="rail-spacer"></div>
+    <div class="rail-group" aria-label="Other layers">
+      <button type="button" id="btnReload" class="rail-link" title="Reload data" aria-label="Reload data">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 11A8 8 0 1 0 18.9 15"/><path d="M20 5v6h-6"/></svg>
+      </button>
+      <a href="http://127.0.0.1:20130/dashboard" target="_blank" rel="noopener" class="rail-link" title="Valiant context layer (:20130)" aria-label="Valiant context layer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </a>
+      <a href="http://127.0.0.1:20129/dashboard" target="_blank" rel="noopener" class="rail-link" title="Leon connection layer (:20129)" aria-label="Leon connection layer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12h4.2l2.2-6 3.2 12 2.2-6H20"/></svg>
+      </a>
+    </div>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <div class="search">
+        <label for="filter" class="sr-only">Filter the ledger</label>
+        <input id="filter" type="search" placeholder="Filter by tool, rule, secret type, or conversation" autocomplete="off">
+        <span class="kbd" aria-hidden="true">/</span>
+      </div>
+      <div class="topbar-actions">
+        <span class="freshness"><span id="dot" class="dot off" aria-hidden="true"></span><span id="stamp" role="status">Loading</span></span>
+        <button type="button" id="btnLive" class="btn btn-sm" aria-pressed="true">Live: on</button>
+      </div>
+    </header>
+
+    <main id="main" class="sheet">
+      <div class="sheet-body">
+        <div class="title-row">
+          <div>
+            <h1 id="title">Verdict ledger</h1>
+            <p id="sub" class="title-sub">Loading layer status</p>
+          </div>
+          <ul id="switches" class="switches" aria-label="Layer features"></ul>
+        </div>
+
+        <div id="errBox" class="error-box hidden" role="alert">
+          <span id="errText">Could not reach the guardrail API.</span>
+          <button type="button" id="btnRetry" class="btn btn-sm">Retry</button>
+        </div>
+
+        <!-- LEDGER VIEW -->
+        <section id="viewLedger" aria-labelledby="title">
+          <div class="figures" id="figures" aria-label="Totals since the layer started">
+            <div class="figure lead"><span class="fig-l">Tool calls blocked</span><span class="fig-v num" id="figDenied">-</span><span class="fig-s" id="figDeniedSub">since start</span></div>
+            <div class="figure"><span class="fig-l">Asked you</span><span class="fig-v num" id="figAsked">-</span><span class="fig-s" id="figAskedSub">&nbsp;</span></div>
+            <div class="figure"><span class="fig-l">Secrets replaced</span><span class="fig-v num" id="figSecrets">-</span><span class="fig-s" id="figSecretsSub">&nbsp;</span></div>
+            <div class="figure"><span class="fig-l">Tool calls checked</span><span class="fig-v num" id="figChecked">-</span><span class="fig-s" id="figCheckedSub">&nbsp;</span></div>
+          </div>
+
+          <div class="ledger-grid">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Interventions</h2>
+                  <span class="card-meta num" id="ledgerMeta">Newest first</span>
+                </div>
+                <div class="tabs" role="group" aria-label="Verdict filter" id="verdictTabs">
+                  <button type="button" class="tab-btn" data-v="" aria-pressed="true">All</button>
+                  <button type="button" class="tab-btn" data-v="deny" aria-pressed="false">Blocked</button>
+                  <button type="button" class="tab-btn" data-v="ask" aria-pressed="false">Asked</button>
+                  <button type="button" class="tab-btn" data-v="scrub" aria-pressed="false">Scrubbed</button>
+                </div>
+              </div>
+              <div class="table-wrap" tabindex="0" role="region" aria-label="Verdict ledger table">
+                <table class="tbl">
+                  <thead><tr><th scope="col">Time</th><th scope="col">Verdict</th><th scope="col">Subject</th><th scope="col">Rule or type</th><th scope="col">Excerpt</th><th scope="col">Conversation</th></tr></thead>
+                  <tbody id="ledgerBody"></tbody>
+                </table>
+              </div>
+              <div id="ledgerState" class="state" role="status"></div>
+            </div>
+
+            <div class="side">
+              <div class="card card-pad">
+                <h2 class="h2">Secret types replaced</h2>
+                <p class="note">Which kinds of secret were found in outgoing prompts. Counts are unique secrets, not requests.</p>
+                <ul id="typeList" class="bars"></ul>
+              </div>
+              <div class="card card-pad">
+                <h2 class="h2">Rules that fired</h2>
+                <p class="note">Policy rules matched by model tool calls, most first.</p>
+                <ul id="ruleList" class="bars"></ul>
+              </div>
+              <div class="card card-pad">
+                <h2 class="h2">Vault</h2>
+                <p class="kv"><span>Placeholders in memory</span><strong class="num" id="vaultCount">-</strong></p>
+                <p class="note">Held in memory only. Emptied when the process restarts. The ledger stores verdicts, never secret values.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- POLICY VIEW -->
+        <section id="viewPolicy" class="hidden" aria-label="Policy rules">
+          <div id="policyErrors" class="error-box hidden" role="alert"></div>
+          <div class="policy-grid">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Rules</h2>
+                  <span class="card-meta" id="policyMeta">Loading rules</span>
+                </div>
+              </div>
+              <div class="table-wrap" tabindex="0" role="region" aria-label="Policy rules table">
+                <table class="tbl">
+                  <thead><tr><th scope="col">Rule</th><th scope="col">Action</th><th scope="col">Applies to</th><th scope="col">Why</th><th scope="col" class="n">Fired</th></tr></thead>
+                  <tbody id="policyBody"></tbody>
+                </table>
+              </div>
+              <div id="policyState" class="state" role="status"></div>
+              <p class="foot-note">Rules live in <span class="mono">guardrail_layer/policy.json</span>. Edit the file; the next request picks up the change.</p>
+            </div>
+
+            <div class="card card-pad tester">
+              <h2 class="h2">Check a call against the policy</h2>
+              <p class="note">Runs the same evaluator as live traffic. Nothing is executed or sent upstream.</p>
+              <form id="testForm" autocomplete="off">
+                <div class="field">
+                  <label for="testTool">Tool name</label>
+                  <input id="testTool" class="input mono" value="bash" required>
+                </div>
+                <div class="field">
+                  <label for="testInput" id="testInputLabel">Command or file path</label>
+                  <textarea id="testInput" class="textarea mono" rows="3" required placeholder="git push --force origin main"></textarea>
+                </div>
+                <div class="form-row">
+                  <button type="submit" class="btn btn-primary" id="btnCheck">Check call</button>
+                  <button type="button" class="btn-text" id="btnClearTest">Clear</button>
+                </div>
+              </form>
+              <div id="testResult" class="result" role="status" aria-live="polite"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/dashboard/assets/js/app.js" defer></script>
+</body>
+</html>
